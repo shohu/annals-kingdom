@@ -1,0 +1,39 @@
+88|realm|Merchants now ply the road between Eldholt and Aldelwell, laden with cloth.
+92|realm|New roofs rise along the lanes of Seleltor; masons and thatchers are busy.
+92|realm|Merchants now ply the road between Aldelwell and Seleltor, laden with cloth.
+94|realm|Merchants now ply the road between Eldholt and Kesden, laden with cloth.
+101|realm|Merchants now ply the road between Eldholt and Braninfield, laden with wine.
+104|realm|Merchants now ply the road between Aldelwell and Braninfield, laden with wine.
+106|realm|Merchants now ply the road between Kesden and Braninfield, laden with wine.
+112|realm|Merchants now ply the road between Eldholt and Seleltor, laden with wine.
+115|realm|Merchants now ply the road between Braninfield and Seleltor, laden with wine.
+125|realm|New roofs rise along the lanes of Eldholt; masons and thatchers are busy.
+133|realm|Eldholt has raised a windmill on the hill; children argue over whether it is a giant.
+135|realm|Eldholt prospers; its market hums from matins to dusk.
+136|myth|The moon came up the color of old blood. The midwives report a busy, uneasy night.
+140|realm|Merchants now ply the road between Seleltor and Kesden, laden with cloth.
+142|realm|Merchants now ply the road between Kesden and Aldelwell, laden with cloth.
+149|realm|Aldelwell prospers; its market hums from matins to dusk.
+150|realm|Midsummer: bonfires on the green of Eldholt, ale on the crown, and three betrothals sworn by morning.
+151|realm|Seleltor prospers; its market hums from matins to dusk.
+152|realm|Kesden prospers; its market hums from matins to dusk.
+156|realm|Braninfield prospers; its market hums from matins to dusk.
+195|realm|The harvest was fair — no more, no less — and the reeves marked their tallies.
+210|realm|New roofs rise along the lanes of Eldholt; masons and thatchers are busy.
+245|myth|Day became a bruise-colored dusk. The astronomers called it natural, which convinced no one.
+271|flavor|Winter closes the passes; the granaries are weighed and found lighter than hoped.
+300|realm|The clerks reckon the road between Eldholt and Braninfield the busiest this year: 49 laden trains passed.
+343|flavor|Rain lay long upon the fields, and some say it means nothing at all.
+360|year|Here begins the Year 2.
+405|flavor|The roads were dry and the carters made good time all this month.
+411|crown|King Maldred rides out on royal progress; the roads are swept ahead and complained about behind.
+416|crown|King Maldred came to Braninfield; the town scrubbed itself raw and the ale ran out by vespers.
+421|realm|Eldholt grows; the smell of fresh-cut timber hangs over its yards.
+427|crown|King Maldred came to Seleltor; the town scrubbed itself raw and the ale ran out by vespers.
+432|crown|King Maldred came to Aldelwell; the town scrubbed itself raw and the ale ran out by vespers.
+437|crown|The progress is done; the crown returns home lighter of purse and heavier of gifts.
+481|flavor|A pedlar came through selling ribbons and lies, and did fair trade in both.
+493|realm|Braninfield has raised a windmill on the hill; children argue over whether it is a giant.
+510|realm|Midsummer: bonfires on the green of Eldholt, ale on the crown, and three betrothals sworn by morning.
+554|flavor|The roads were dry and the carters made good time all this month.
+555|realm|The harvest was fair — no more, no less — and the reeves marked their tallies.
