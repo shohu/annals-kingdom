@@ -353,6 +353,7 @@ body.aiming #app canvas{cursor:crosshair}
       <button class="ubtn" id="btnDirector" title="The director takes the camera when you are idle (G)">Director: on</button>
       <button class="ubtn" id="btnHideUI" title="Hide the court (H) — tap the map edge to return">Hide the court</button>
       <button class="ubtn" id="btnStats" title="Show frame statistics (F)">FPS</button>
+      <button class="ubtn" id="btnLang" title="Switch UI language to Japanese">日本語</button>
       <span class="flash" id="flash"></span></div>
     <div class="dhint" style="margin-top:6px">Overlays live under the 🗺 button, top right.</div>
     <div class="dhint">drag to orbit · wheel to zoom · right-drag to pan · double-click to travel · click to inspect<br>
@@ -437,7 +438,7 @@ function detectLang(){
   try{ const saved = localStorage.getItem('annals-lang'); if(saved === 'ja' || saved === 'en') return saved; }catch(_){}
   return 'en';
 }
-const LANG = detectLang();
+let LANG = detectLang();
 document.documentElement.lang = LANG;
 
 // ---------- 0. error surface ----------
@@ -2915,9 +2916,10 @@ function priceOf(s, g){
 function daysOfFood(s){ return (s.stores.grain + s.stores.fish) / (s.pop + 1e-6); }
 
 // ---------- chronicle ----------
+function yearJa(y){ return y === 1 ? '元年' : y+'年'; }
 function dateStr(day){
   const y = Math.floor(day/360)+1, ds = Math.floor((day%360)/90), dn = Math.floor(day%90)+1;
-  if(LANG === 'ja') return y+'年 '+SEASONS[ds]+' '+dn+'日';
+  if(LANG === 'ja') return SEASONS[ds]+'の'+dn+'日目、'+yearJa(y);
   return ord(dn)+' of '+SEASONS[ds]+', Year '+y;
 }
 function chron(cls, msg, x, z, pri){
@@ -2931,18 +2933,32 @@ function chron(cls, msg, x, z, pri){
     if(W.beats.length > 60) W.beats.splice(0, W.beats.length - 60);
   }
   W.lastChronDay = day;
-  const text = renderChron(e);
   const sc = document.getElementById('chronScroll');
   const pinned = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
-  const el = document.createElement('div');
-  el.className = 'ce ' + cls;
-  el.innerHTML = (cls==='year' ? '' : '<span class="d">'+dateStr(day)+'</span>') + text;
-  if(x !== undefined && x !== null){
-    el.addEventListener('click', ()=> flyTo(x, z, 520));
-  }
-  sc.appendChild(el);
+  sc.appendChild(chronEntryEl(e));
   while(sc.children.length > 150) sc.removeChild(sc.firstChild);
   if(pinned) sc.scrollTop = sc.scrollHeight;
+}
+// builds one chronicle-panel row from a stored entry — shared by chron() (appending a
+// fresh entry) and rerenderChronPanel() (rebuilding the panel after a language switch,
+// since the date stamp and any future translated body text depend on the current LANG)
+function chronEntryEl(e){
+  const el = document.createElement('div');
+  el.className = 'ce ' + e.cls;
+  el.innerHTML = (e.cls==='year' ? '' : '<span class="d">'+dateStr(e.day)+'</span>') + renderChron(e);
+  if(e.x !== undefined && e.x !== null){
+    el.addEventListener('click', ()=> flyTo(e.x, e.z, 520));
+  }
+  return el;
+}
+function rerenderChronPanel(){
+  const sc = document.getElementById('chronScroll');
+  if(!sc || !W || !W.chron) return;
+  const frag = document.createDocumentFragment();
+  W.chron.slice(-150).forEach(e => frag.appendChild(chronEntryEl(e)));
+  sc.innerHTML = '';
+  sc.appendChild(frag);
+  sc.scrollTop = sc.scrollHeight;
 }
 const T = {
   opening(){ return {key:'opening', args:{realmName: W.realmName, pop: Math.round(W.realmPop), settlements: W.settlements.length, treasury: Math.round(W.treasury)}}; },
@@ -3513,7 +3529,7 @@ function tryGrowBuildings(s, n){
 Object.assign(T, {
   reign(n){ return {key:'reign', args:{monarch: monarchTitle(n)}}; },
   crownDied(n, cause){ return {key:'crownDied', args:{monarch: monarchTitle(n), cause: LBL.cause(cause), age: Math.floor(n.age)}}; },
-  died(n, cause){ return {key:'died', args:{name: nName(n), role: LBL.role(n.role) || null, cause: LBL.cause(cause), age: Math.floor(n.age)}}; },
+  died(n, cause){ return {key:'died', args:{name: nName(n), role: (ROLE_EN[n.role] || n.role) || null, cause: LBL.cause(cause), age: Math.floor(n.age)}}; },
   born(kid, father){ return {key:'born', args:{kidGiven: kid.given, fatherName: nName(father)}}; },
   wed(a, b){ return {key:'wed', args:{aName: nName(a), bName: nName(b)}}; },
   regency(heir, regent){ return {key:'regency', args:{heirGiven: heir.given, regentName: nName(regent)}}; },
@@ -3539,23 +3555,50 @@ Object.assign(T, {
 /* ---------- LBL: display labels for enum-ish internal values ----------
    Internal storage/comparisons (n.role, s.kind, a.kind, n.traits[i], W.dragon.state,
    lm.kind, ...) are untouched — these tables and LBL only govern what gets shown.
-   For English every entry is currently an identity mapping; a later pass can
-   change these values (or LBL's language switch) without touching sim code. */
+   role/trait/kind/good/arch/tierAdj/agentKind/agentKindDesc/landmarkKind/dragonMood
+   below are LANG-aware, for general UI (inspector, houses panel, HUD). epithet/
+   fireCause/plagueHow/cause are deliberately NOT lang-aware: they get resolved inside
+   the EN{} chron-template renderer (or eagerly into chron args — see T.died), so making
+   them follow the current LANG would leak Japanese into what must stay pure-English
+   chronicle body text (deferred to a later PR; the golden tests only ever exercise
+   English, and a ja-mode chron dump must still come out byte-identical to it).
+   NOTE: LBL.good() is LANG-aware for UI (inspector/settlement goods) but the EN{}
+   chron templates that mention goods (firstRoute/firstSea/richCaravan/ambush) must
+   read G_NAME[key] directly instead — using LBL.good() there leaks Japanese good
+   names into the chronicle and breaks the ja-mode byte-identity requirement above. */
 const ROLE_EN = {
   monarch: 'monarch', consort: 'consort', head: 'head',
   'High Priest': 'High Priest', 'Master of Coin': 'Master of Coin', 'Court Chronicler': 'Court Chronicler',
   'Bandit King': 'Bandit King', 'Prophet': 'Prophet'
+};
+const ROLE_JA = {
+  monarch: '君主', consort: '伴侶', head: '当主',
+  'High Priest': '大司祭', 'Master of Coin': '財務長官', 'Court Chronicler': '宮廷史官',
+  'Bandit King': '盗賊王', 'Prophet': '預言者'
 };
 const TRAIT_EN = {
   bold:'bold', craven:'craven', just:'just', cruel:'cruel', shrewd:'shrewd', dull:'dull',
   pious:'pious', cynical:'cynical', fertile:'fertile', sickly:'sickly', comely:'comely',
   stern:'stern', gentle:'gentle', greedy:'greedy', temperate:'temperate', quarrelsome:'quarrelsome'
 };
+const TRAIT_JA = {
+  bold:'大胆', craven:'臆病', just:'公正', cruel:'冷酷', shrewd:'狡猾', dull:'鈍感',
+  pious:'敬虔', cynical:'皮肉屋', fertile:'多産', sickly:'病弱', comely:'美貌',
+  stern:'厳格', gentle:'温厚', greedy:'強欲', temperate:'節度', quarrelsome:'短気'
+};
 const SETTLEMENT_KIND_EN = { capital: 'capital', town: 'town', village: 'village' };
+const SETTLEMENT_KIND_JA = { capital: '王都', town: '町', village: '村' };
 const AGENT_KIND_EN = { cog: 'Cog', caravan: 'Mule train' };
+const AGENT_KIND_JA = { cog: 'コグ船', caravan: '荷馬車隊' };
 const AGENT_KIND_DESC_EN = { cog: 'coastal trader', caravan: 'road trader' };
+const AGENT_KIND_DESC_JA = { cog: '沿岸の商人', caravan: '街道の商人' };
 const LANDMARK_KIND_EN = { shrine:'wayside piety', windmill:'industry', monastery:'cloistered', hermitage:'solitude', starstone:'fallen from heaven' };
+const LANDMARK_KIND_JA = { shrine:'旅の信心', windmill:'産業', monastery:'隠遁', hermitage:'孤独', starstone:'天より降る' };
 const DRAGON_MOOD_EN = { raiding: 'incendiary' };
+const DRAGON_MOOD_JA = { raiding: '気が荒い' };
+const GOOD_JA = { grain:'穀物', fish:'塩漬け魚', timber:'材木', ore:'鉱石', tools:'良質な道具', cloth:'織物', wine:'ワイン' };
+const ARCH_NAMES_JA = ['民家','長屋','商店','鍛冶屋','水車小屋','穀倉','酒場','神殿','倉庫','物見櫓','城壁','主塔'];
+const TIER_ADJ_JA = ['', '木舞造りの', '木造の', '石造りの'];
 // battle-honor pool keeps the same 7-entry pick() (line ~462: pick draws only depend on
 // array length) — the pick now returns a slug instead of baked English.
 const EPITHET_EN = {
@@ -3581,16 +3624,17 @@ const CAUSE_EN = {
   dragonfire(){ return 'in dragonfire on the mountain'; }
 };
 const LBL = {
-  good(g){ return G_NAME[g] || g; },
-  arch(t){ return ARCH_NAMES[t]; },
-  tierAdj(t){ return TIER_ADJ[t]; },
-  role(r){ return r ? (ROLE_EN[r] || r) : r; },
-  trait(t){ return TRAIT_EN[t] || t; },
-  kind(k){ return SETTLEMENT_KIND_EN[k] || k; },
-  agentKind(k){ return AGENT_KIND_EN[k] || k; },
-  agentKindDesc(k){ return AGENT_KIND_DESC_EN[k] || k; },
-  landmarkKind(k){ return LANDMARK_KIND_EN[k] || k; },
-  dragonMood(state){ return DRAGON_MOOD_EN[state] || 'proprietary'; },
+  good(g){ return LANG === 'ja' ? (GOOD_JA[g] || g) : (G_NAME[g] || g); },
+  arch(t2){ return LANG === 'ja' ? (ARCH_NAMES_JA[t2] || ARCH_NAMES[t2]) : ARCH_NAMES[t2]; },
+  tierAdj(t2){ return LANG === 'ja' ? (TIER_ADJ_JA[t2] !== undefined ? TIER_ADJ_JA[t2] : TIER_ADJ[t2]) : TIER_ADJ[t2]; },
+  role(r){ if(!r) return r; return LANG === 'ja' ? (ROLE_JA[r] || r) : (ROLE_EN[r] || r); },
+  trait(t2){ return LANG === 'ja' ? (TRAIT_JA[t2] || t2) : (TRAIT_EN[t2] || t2); },
+  kind(k){ return LANG === 'ja' ? (SETTLEMENT_KIND_JA[k] || k) : (SETTLEMENT_KIND_EN[k] || k); },
+  agentKind(k){ return LANG === 'ja' ? (AGENT_KIND_JA[k] || k) : (AGENT_KIND_EN[k] || k); },
+  agentKindDesc(k){ return LANG === 'ja' ? (AGENT_KIND_DESC_JA[k] || k) : (AGENT_KIND_DESC_EN[k] || k); },
+  landmarkKind(k){ return LANG === 'ja' ? (LANDMARK_KIND_JA[k] || k) : (LANDMARK_KIND_EN[k] || k); },
+  dragonMood(state){ return LANG === 'ja' ? (DRAGON_MOOD_JA[state] || '独占欲が強い') : (DRAGON_MOOD_EN[state] || 'proprietary'); },
+  // always English — see file-header note above
   epithet(k){ return k ? (EPITHET_EN[k] || k) : k; },
   fireCause(k){ return FIRE_CAUSE_EN[k] || k; },
   plagueHow(k){ return PLAGUE_HOW_EN[k] || k; },
@@ -3617,10 +3661,10 @@ const EN = {
   hungerDead(a){ return a.n+' souls were carried out of '+a.sName+' this season, dead of plain want.'; },
   famineDeep(a){ return 'The famine in '+a.sName+' deepens; '+(a.n>0 ? a.n+' dead of want and' : 'there is')+' no relief yet upon the roads.'; },
   grainRelief(a){ return 'A caravan of grain from '+a.srcName+' brought relief to hungry '+a.dstName+'.'; },
-  firstRoute(a){ return 'Merchants now ply the road between '+a.aName+' and '+a.bName+', laden with '+LBL.good(a.good)+'.'; },
-  firstSea(a){ return 'A cog put out from '+a.aName+' for '+a.bName+', her hold full of '+LBL.good(a.good)+' — the realm takes to the sea.'; },
+  firstRoute(a){ return 'Merchants now ply the road between '+a.aName+' and '+a.bName+', laden with '+(G_NAME[a.good]||a.good)+'.'; },
+  firstSea(a){ return 'A cog put out from '+a.aName+' for '+a.bName+', her hold full of '+(G_NAME[a.good]||a.good)+' — the realm takes to the sea.'; },
   richCaravan(a, v){
-    const good = LBL.good(a.good);
+    const good = G_NAME[a.good]||a.good;
     if(v === 0) return 'A rich caravan of '+good+' came to '+a.bName+' from '+a.aName+'; the crown took its due of '+fmt(a.due)+' marks.';
     if(v === 1) return 'Mule bells on the '+a.bName+' road: '+good+' out of '+a.aName+', and the tollmen smiling.';
     if(v === 2) return 'The drovers of '+a.aName+' brought '+good+' to '+a.bName+' and drank most of the profit by nightfall.';
@@ -3714,7 +3758,7 @@ const EN = {
   quake(a){ return 'The earth shook'+(a.nearName ? ' beneath '+a.nearName : '')+'; walls cracked, and men remembered their prayers.'; },
 
   banditsRumor(){ return 'There is talk of masterless men camped in the deep woods; carters now travel in company.'; },
-  ambush(a){ return 'A caravan of '+LBL.good(a.good)+' out of '+a.srcName+' was set upon near the woods; the drovers came in bloodied and light.'; },
+  ambush(a){ return 'A caravan of '+(G_NAME[a.good]||a.good)+' out of '+a.srcName+' was set upon near the woods; the drovers came in bloodied and light.'; },
   banditKing(a){ return 'The woods have a king now — men name him '+a.given+' '+LBL.epithet(a.epithetKey)+', and toast him quietly.'; },
   banditBounty(){ return 'The crown has posted a bounty on the greenwood men, and sent soldiers to collect it.'; },
   banditsCrushed(){ return 'The bounty was paid: the camp in the greenwood was burned, its men scattered or hanged.'; },
@@ -4316,8 +4360,9 @@ function updateWarStrip(){
   if(!W || !W.pol || !W.pol.war){ el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
   const w = W.pol.war;
-  el.textContent = '⚔ ' + w.rebels.map(houseName).join(' & ') + ' against the Crown · the war stands at ' +
-    (w.score > 0 ? '+' : '') + Math.round(w.score);
+  const houses = w.rebels.map(hi => W.houses[hi].name).join(t('warStripJoin'));
+  el.textContent = t('warStripText').replace('{houses}', houses)
+    .replace('{sign}', w.score > 0 ? '+' : '').replace('{score}', Math.round(w.score));
 }
 function makeStraightRoute(a, b){
   const d = dist2d(a.x,a.z,b.x,b.z);
@@ -5872,7 +5917,7 @@ function initInput(){
    ======================================================================= */
 const SEASONS_EN = ['Spring','Summer','Autumn','Winter'];
 const SEASONS_JA = ['春','夏','秋','冬'];
-const SEASONS = LANG === 'ja' ? SEASONS_JA : SEASONS_EN;
+let SEASONS = LANG === 'ja' ? SEASONS_JA : SEASONS_EN;
 const GLYPHS = ['❀','☀','🍁','❅'];
 const SKYKEY = [
   [0.000, 0x0b1124, 0x1b2340, 0xbcc9f4, 0x11172b, 0x262f4e, 0x16161f, 0.21, 0.34],
@@ -6035,7 +6080,7 @@ function updateHUD(){
   const ds = Math.floor((day%360)/90);
   const dn = Math.floor(day%90)+1;
   const str = LANG === 'ja'
-    ? GLYPHS[ds]+' '+y+'年 '+SEASONS[ds]+' '+dn+'日'
+    ? GLYPHS[ds]+' '+SEASONS[ds]+'の'+dn+'日目、'+yearJa(y)
     : GLYPHS[ds]+' '+ord(dn)+' of '+SEASONS[ds]+' · Year '+y;
   if(str !== lastDateStr){
     document.getElementById('dateTxt').textContent = str;
@@ -6088,6 +6133,7 @@ const UI = {
     worldHintControls2: 'by touch: one finger orbits · pinch zooms · two fingers pan · tap inspects · double-tap travels',
     worldHintControls3: 'space pause · 1–5 speed · T territories · C watch · G director · H hide the court · L labels · F fps · Esc release',
     worldHintControls4: 'the sun keeps its own slow time; the date is the realm’s',
+    langToggle: '日本語', langToggleTooltip: 'Switch UI language to Japanese',
     chronTitle: '❧ The Chronicle', chronExport: 'Export', chronExportTooltip: 'Export the annals as text',
     chronFoldTooltip: 'Fold the chronicle',
     chipAll: 'All', chipCrown: 'Crown', chipWar: 'War', chipTrade: 'Trade', chipFates: 'Fates',
@@ -6103,71 +6149,132 @@ const UI = {
     genRoads: 'Laying the king’s roads…', genTownPlans: 'Drawing streets and squares…',
     genBuildings: 'Raising keep, temple, and hovel…', genHouses: 'Seating the great houses…',
     genFlora: 'Planting the great woods…', genIlluminating: 'Illuminating the manuscript…',
+    genChronicleBegins: 'Here begins the chronicle.',
     errTitle: 'The chronicle is torn', errSub: 'Some fault has crept into the manuscript.', errRetry: 'Begin again',
     flashCopied: 'copied ✓', flashChooseLocation: 'choose a place on the map (Esc cancels)',
     flashExported: 'exported ✓', flashFoundRefused: 'the surveyors refuse the ground',
     flashNothingToRaze: 'nothing to raze there',
     chartEmpty: 'The annals are young. Give it a season or two.',
     chartSouls: 'Souls', chartTreasury: 'Treasury', chartProsperity: 'Prosperity',
-    chartWar: '▮ war', chartPlague: '▮ plague'
+    chartWar: '▮ war', chartPlague: '▮ plague',
+    rowAge: 'Age', rowNature: 'Nature', rowChildOf: 'Child of', rowWedTo: 'Wed to', rowIssue: 'Issue',
+    rowLegitimacy: 'Legitimacy', rowSouls: 'Souls', rowProsperity: 'Prosperity', rowUnrest: 'Unrest',
+    rowBreadFor: 'Bread for', rowWalls: 'Walls', rowRoofs: 'Roofs', rowIn: 'In', rowHolds: 'Holds',
+    rowSeatOf: 'Seat of', rowHousehold: 'Household', rowCargo: 'Cargo', rowRoute: 'Route', rowWorth: 'Worth',
+    rowArrives: 'Arrives', rowRaisedFor: 'Raised for', rowInTheYear: 'In the year',
+    rowStrengthCamp: 'Strength', rowRaids: 'Raids', rowRaisedInTheYear: 'Raised in the year',
+    rowNearestTown: 'Nearest town', rowMood: 'Mood', rowHoard: 'Hoard',
+    rowStrengthArmy: 'Strength', rowMorale: 'Morale', rowCommander: 'Commander', rowMarchingOn: 'Marching on',
+    valHungry: ' — hungry', valStoneGated: 'stone, gated', valSoon: 'soon', valInNDays: 'in {n} days',
+    valGrainTownStores: '{grain} grain (town stores)', valTradeGoodsOf: 'trade goods of {name}',
+    valCrownOf: 'the crown of {name}', valHouseholdSouls: '{n} souls',
+    kdCairnName: 'A cairn', kdCairnKd: 'memorial',
+    kdBanditCampName: 'A bandit camp', kdBanditCampKd: 'lawless',
+    kdDragon: 'dragon',
+    armyHostCrown: 'Host of the Crown', armyHostHouse: 'Host of {house}',
+    lineageName: 'The line of {name}', lineageKd: 'lineage', lineageBtn: 'Lineage', followBtn: 'Follow',
+    housesSuccession: 'Succession: ', housesNoneOfBlood: 'none of the blood',
+    housesStruckFromRolls: 'struck from the rolls', housesBloodWearsCrown: 'its blood wears the crown',
+    housesAtWar: ' · AT WAR', housesShowTerritories: 'Show territories (T)',
+    housesHideTerritories: 'Hide territories (T)',
+    warStripJoin: ' & ', warStripText: '⚔ {houses} against the Crown · the war stands at {sign}{score}',
+    unitDays: '{n} days', unitMarks: '{n} marks', unitMen: '{n} men', uiRegency: '(regency)',
+    kdBloodRoyal: 'of the blood royal', kdOfHouse: 'of House {house}', kdOfCourt: 'of the court',
+    beatCardRoad: 'On the road with a train of {good}, {src} to {dst}.', beatCardSettlement: '{name}, in {season}.'
   },
   ja: {
-    hudTitle: '年代記', monarchTooltip: '在位中の君主',
-    speedPause: '一時停止（Space）', speed1: '観察速度 — 1日が10秒', speed2: '1日/秒',
-    speed3: '5日/秒', speed4: '30日/秒 — 1年が12秒', speed5: '120日/秒 — 治世が数分',
-    warStripTooltip: '戦場へ飛ぶ', gold: 'ゴールド', souls: '民',
-    tabRates: '調整', tabActs: '施策', tabHouses: '諸侯', tabWorld: '世界',
-    drawerFoldTooltip: '台帳をたたむ', drawerHandleTooltip: '台帳を開く', drawerHandleText: '⚖ 台帳',
-    rateHarvest: '収穫高', rateBirth: '出生率', rateMortality: '死亡率', rateTrade: '交易量',
+    hudTitle: '年代記', monarchTooltip: '現在の君主',
+    speedPause: '一時停止（Space）', speed1: '観覧速度 — 10秒で1日', speed2: '1日/秒',
+    speed3: '5日/秒', speed4: '30日/秒 — 12秒で1年', speed5: '120日/秒 — 数分で一代',
+    warStripTooltip: '戦場へ飛ぶ', gold: '金', souls: '人',
+    tabRates: '施策', tabActs: '行い', tabHouses: '諸侯', tabWorld: '世界',
+    drawerFoldTooltip: '台帳をしまう', drawerHandleTooltip: '台帳を開く', drawerHandleText: '⚖ 台帳',
+    rateHarvest: '収穫量', rateBirth: '出生率', rateMortality: '死亡率', rateTrade: '交易量',
     rateTax: '税率', ratePlagueV: '疫病の感染力', ratePlagueL: '疫病の致死率',
-    rateDisaster: '天災の頻度', rateBandit: '盗賊の活発さ', rateAggression: '諸侯の野心',
-    rateFertility: '王家の多産', rateMyth: '神秘', mythOff: 'なし', mythLow: '低', mythHigh: '高',
-    ratesHint: '調整は王国全体に即座に反映され、年代記はその行いを記憶する。',
-    actPlague: '疫病を放つ ⌖', actFire: '大火を起こす ⌖', actFlood: '河川を氾濫させる',
-    actDrought: '干魃を布告する', actQuake: '地震 ⌖', actDragon: '竜を起こす',
-    actBandits: '盗賊団を興す ⌖', actAssassinate: '君主を暗殺する',
-    actContest: '王位継承に異を唱える', actMarriage: '王家の婚姻を取り決める', actBless: '豊作を祝福する',
-    actComet: '彗星を送る', actFound: '村を興す ⌖', actGold: '5,000ゴールドを授ける',
-    actRaze: '建物を取り壊す ⌖',
-    actsHint: '⌖ 印の施策は場所の指定が要る — 地図をクリックせよ。施策は年代記に刻まれた墨であり、消し去ることはできない。',
-    worldSeed: '種', worldReforge: '再生成', worldReforgeTooltip: 'この種から王国を作り直す',
-    worldCopyLink: 'リンクをコピー', worldCopyLinkTooltip: 'この王国へのリンクをコピーする',
-    worldLabels: '地名', worldLabelsTooltip: '地名表示を切り替える（L）',
-    worldWatch: '観察', worldWatchTooltip: '観察モード（C）— 王国が自ら物語る',
-    worldDirectorOn: '演出：オン', worldDirectorOff: '演出：オフ',
-    worldDirectorTooltip: '操作していない間、演出がカメラを引き継ぐ（G）',
-    worldHideCourt: '宮廷を隠す', worldHideCourtTooltip: '宮廷を隠す（H）— 地図端をタップで復帰',
+    rateDisaster: '災害の頻度', rateBandit: '盗賊の活動', rateAggression: '諸侯の好戦性',
+    rateFertility: '王家の繁殖力', rateMyth: '神話性', mythOff: 'オフ', mythLow: '低', mythHigh: '高',
+    ratesHint: '数値の変更は即座に反映され、年代記に記録される。',
+    actPlague: '疫病を放つ ⌖', actFire: '大火を放つ ⌖', actFlood: '川を氾濫させる',
+    actDrought: '干魃を宣告する', actQuake: '地震を起こす ⌖', actDragon: '竜を起こす',
+    actBandits: '盗賊の野営地を築く ⌖', actAssassinate: '君主を暗殺する',
+    actContest: '継承権を争わせる', actMarriage: '王家の婚姻を結ぶ', actBless: '収穫を祝福する',
+    actComet: '彗星を送る', actFound: '村を興す ⌖', actGold: '金貨5,000を下賜する',
+    actRaze: '建物を破壊する ⌖',
+    actsHint: '⌖ 印の行いは地図上の場所を指定する。行いは年代記に刻まれ、消すことはできない。',
+    worldSeed: '種', worldReforge: '再生成', worldReforgeTooltip: 'この種で王国を作り直す',
+    worldCopyLink: 'リンクをコピー', worldCopyLinkTooltip: 'この王国へのリンクをコピー',
+    worldLabels: '地名', worldLabelsTooltip: '地名の表示切替（L）',
+    worldWatch: '観覧', worldWatchTooltip: '観覧モード（C）— 王国が自ら語る',
+    worldDirectorOn: '演出: オン', worldDirectorOff: '演出: オフ',
+    worldDirectorTooltip: '操作しない間、演出がカメラを引き継ぐ（G）',
+    worldHideCourt: '宮廷を隠す', worldHideCourtTooltip: '宮廷UIを隠す（H）— 地図端をタップで復帰',
     worldFps: 'FPS', worldFpsTooltip: 'フレーム統計を表示（F）',
     worldHintOverlay: 'オーバーレイは右上の🗺ボタンから。',
-    worldHintControls1: 'ドラッグで周回・ホイールでズーム・右ドラッグでパン・ダブルクリックで移動・クリックで詳細表示',
-    worldHintControls2: 'タッチ操作: 1本指で周回・ピンチでズーム・2本指でパン・タップで詳細表示・ダブルタップで移動',
-    worldHintControls3: 'スペースで一時停止・1〜5で速度・Tで領土・Cで観察・Gで演出・Hで宮廷を隠す・Lで地名・Fでfps・Escで解除',
-    worldHintControls4: '太陽はゆるやかな独自の時を刻み、暦は王国のもの',
+    worldHintControls1: 'ドラッグで回転・ホイールでズーム・右ドラッグで平行移動・ダブルクリックで移動・クリックで詳細表示',
+    worldHintControls2: 'タッチ操作: 一本指で回転・ピンチでズーム・二本指で平行移動・タップで詳細表示・ダブルタップで移動',
+    worldHintControls3: 'space 一時停止・1〜5 速度・T 領土・C 観覧・G 演出・H 宮廷を隠す・L 地名・F fps・Esc 解除',
+    worldHintControls4: '太陽の動きは演出用でゆっくり進み、日付は王国の暦に従う',
+    langToggle: 'English', langToggleTooltip: '表示言語を英語に切り替える',
     chronTitle: '❧ 年代記', chronExport: '書き出し', chronExportTooltip: '年代記をテキストで書き出す',
     chronFoldTooltip: '年代記をたたむ',
-    chipAll: 'すべて', chipCrown: '王家', chipWar: '戦争', chipTrade: '交易', chipFates: '天変地異',
-    chronCharts: '図表', chronChartsTooltip: '王国の推移を線で見る',
+    chipAll: 'すべて', chipCrown: '王家', chipWar: '戦争', chipTrade: '交易', chipFates: '運命',
+    chronCharts: '図表', chronChartsTooltip: '線で描かれた王国',
     icoOverlayTooltip: 'オーバーレイ — 領土・交易・人口…',
-    icoWatchTooltip: '観察モード — 王国が自ら物語る（C）',
-    icoDirectorTooltip: '演出 — 操作していない間カメラを引き継ぐ（G）',
+    icoWatchTooltip: '観覧モード — 王国が自ら語る（C）',
+    icoDirectorTooltip: '演出 — 操作しない間カメラを引き継ぐ（G）',
     ovTitle: 'オーバーレイ', ovNone: 'なし', ovTerritory: '領土', ovTrade: '交易', ovPop: '人口',
     ovProsperity: '繁栄', ovPlague: '疫病', ovUnrest: '不穏',
-    loadingTitle: '年代記', loadingSub: '刻まれてゆく歴史',
-    genTerrain: '大地の骨格を象る…', genHydrology: '河川と海岸を刻む…',
-    genBiomes: '草原と湿地を蒔く…', genSettlements: '炉と広間の地を選ぶ…',
-    genRoads: '王の道を敷く…', genTownPlans: '街路と広場を描く…',
-    genBuildings: '館・神殿・掘立小屋を建てる…', genHouses: '大諸侯を座に据える…',
-    genFlora: '大いなる森を植える…', genIlluminating: '写本に彩色を施す…',
-    errTitle: '年代記が破れている', errSub: '写本に何らかの不具合が生じた。', errRetry: 'やり直す',
-    flashCopied: 'コピーしました ✓', flashChooseLocation: '地図上で場所を選んでください（Escで取消）',
-    flashExported: '書き出しました ✓', flashFoundRefused: '測量士がこの土地を拒んだ',
-    flashNothingToRaze: 'ここには壊すものがない',
-    chartEmpty: '年代記はまだ若い。もう一季か二季、お待ちを。',
+    loadingTitle: '年代記', loadingSub: '起こったことが、そのまま歴史になる',
+    genTerrain: '大地の骨格を形づくる…', genHydrology: '川と岸を刻む…',
+    genBiomes: '草地と湿地を蒔く…', genSettlements: '炉と館の地を選ぶ…',
+    genRoads: '王の道を敷く…', genTownPlans: '通りと広場を描く…',
+    genBuildings: '城砦・神殿・民家を建てる…', genHouses: '諸侯の座を定める…',
+    genFlora: '大森林を植える…', genIlluminating: '写本に彩色を施す…',
+    genChronicleBegins: 'ここに年代記は始まる。',
+    errTitle: '年代記が破れた', errSub: '写本に不具合が生じた。', errRetry: '最初からやり直す',
+    flashCopied: 'コピーしました ✓', flashChooseLocation: '地図上の場所を選択（Escで取消）',
+    flashExported: '書き出しました ✓', flashFoundRefused: '測量士がこの地を拒んだ',
+    flashNothingToRaze: 'そこには壊すものがない',
+    chartEmpty: '年代記はまだ若い。一、二季節待ってほしい。',
     chartSouls: '人口', chartTreasury: '国庫', chartProsperity: '繁栄',
-    chartWar: '▮ 戦争', chartPlague: '▮ 疫病'
+    chartWar: '▮ 戦争', chartPlague: '▮ 疫病',
+    rowAge: '年齢', rowNature: '気質', rowChildOf: '子', rowWedTo: '配偶者', rowIssue: '子女',
+    rowLegitimacy: '正統性', rowSouls: '人口', rowProsperity: '繁栄', rowUnrest: '不穏',
+    rowBreadFor: '食糧', rowWalls: '城壁', rowRoofs: '建物数', rowIn: '所在', rowHolds: '貯蔵',
+    rowSeatOf: '座所', rowHousehold: '世帯', rowCargo: '積荷', rowRoute: '経路', rowWorth: '価値',
+    rowArrives: '到着', rowRaisedFor: '建立由来', rowInTheYear: '建立年',
+    rowStrengthCamp: '戦力', rowRaids: '襲撃回数', rowRaisedInTheYear: '建立年',
+    rowNearestTown: '最寄りの町', rowMood: '機嫌', rowHoard: '財宝',
+    rowStrengthArmy: '兵力', rowMorale: '士気', rowCommander: '指揮官', rowMarchingOn: '進軍先',
+    valHungry: '・飢餓', valStoneGated: '石造・門あり', valSoon: 'まもなく', valInNDays: '{n}日後',
+    valGrainTownStores: '穀物{grain}（町の備蓄）', valTradeGoodsOf: '{name}の交易品',
+    valCrownOf: '{name}の王冠', valHouseholdSouls: '{n}人',
+    kdCairnName: '石塚', kdCairnKd: '追悼碑',
+    kdBanditCampName: '盗賊の野営地', kdBanditCampKd: '無法地帯',
+    kdDragon: '竜',
+    armyHostCrown: '王家の軍勢', armyHostHouse: '{house}家の軍勢',
+    lineageName: '{name}家の系譜', lineageKd: '系図', lineageBtn: '系図', followBtn: '追跡',
+    housesSuccession: '継承順位: ', housesNoneOfBlood: '血統途絶える',
+    housesStruckFromRolls: '家名を除籍された', housesBloodWearsCrown: 'その血統が王冠を戴く',
+    housesAtWar: '・交戦中', housesShowTerritories: '領土を表示（T）',
+    housesHideTerritories: '領土を隠す（T）',
+    warStripJoin: '・', warStripText: '⚔ {houses}が王家に叛く・戦況 {sign}{score}',
+    unitDays: '{n}日', unitMarks: '{n}金', unitMen: '{n}人', uiRegency: '（摂政）',
+    kdBloodRoyal: '王家の血族', kdOfHouse: '{house}家の一族', kdOfCourt: '廷臣',
+    beatCardRoad: '{src}から{dst}へ、{good}を積んだ隊商。', beatCardSettlement: '{season}の{name}。'
   }
 };
 function t(key){ return (UI[LANG] && UI[LANG][key]) || UI.en[key] || key; }
+// realm brand ("The Annals of X" / "Xの年代記") and monarch title ("King X" / "国王X") are
+// used both by the chronicle (T.reign etc — must stay English, see LBL header note) and by
+// live UI (HUD, houses panel, inspector). realmTitle/monarchTitleUI are the LANG-aware live-UI
+// variants; monarchTitle() (defined at makeNotable, ~line 1739) stays English-only for chronicle args.
+function realmTitle(){ return LANG === 'ja' ? W.realmName+'の年代記' : 'The Annals of '+W.realmName; }
+function monarchTitleUI(n){
+  if(LANG !== 'ja') return monarchTitle(n);
+  const cnt = W.nameCounts[n.given] || 1;
+  return (n.sex==='m' ? '国王' : '女王') + n.given + (cnt > 1 ? '（'+cnt+'代目）' : '');
+}
 function applyLang(){
   const byId = (id, text) => { const el = document.getElementById(id); if(el) el.textContent = text; };
   const setTitle = (sel, text) => { const el = document.querySelector(sel); if(el) el.title = text; };
@@ -6218,6 +6325,7 @@ function applyLang(){
   setTitle('#btnDirector', t('worldDirectorTooltip'));
   byId('btnHideUI', t('worldHideCourt')); setTitle('#btnHideUI', t('worldHideCourtTooltip'));
   byId('btnStats', t('worldFps')); setTitle('#btnStats', t('worldFpsTooltip'));
+  byId('btnLang', t('langToggle')); setTitle('#btnLang', t('langToggleTooltip'));
   const worldHints = document.querySelectorAll('#tab-world .dhint');
   if(worldHints[0]) worldHints[0].textContent = t('worldHintOverlay');
   if(worldHints[1]) worldHints[1].innerHTML = t('worldHintControls1')+'<br>\n    '+t('worldHintControls2')+'<br>\n    '+t('worldHintControls3')+'<br>\n    '+t('worldHintControls4');
@@ -6242,6 +6350,35 @@ function applyLang(){
   const errSub = document.querySelector('#errbox .frame > div'); if(errSub) errSub.textContent = t('errSub');
   const errBtn = document.querySelector('#errbox button'); if(errBtn) errBtn.textContent = t('errRetry');
 }
+// language switch: persists the choice, re-runs applyLang() for static chrome, rebuilds
+// the calendar (dateStr/updateHUD read LANG live already), and re-renders the surfaces
+// that were generated as HTML strings at another point in time (chronicle panel, houses
+// panel). Any open inspector panel is closed rather than partially re-rendered, since
+// not every inspectable thing keeps a live reference to re-render from.
+function setLang(lang){
+  if(lang !== 'en' && lang !== 'ja') return;
+  LANG = lang;
+  SEASONS = LANG === 'ja' ? SEASONS_JA : SEASONS_EN;
+  document.documentElement.lang = LANG;
+  try{ localStorage.setItem('annals-lang', LANG); }catch(_){}
+  const m = location.hash.match(/^#s=[^&]*/);
+  const base = m ? m[0] : '#s='+encodeURIComponent(W ? W.seed : '');
+  history.replaceState(null, '', base+'&lang='+LANG);
+  applyLang();
+  hideInspector();
+  lastDateStr = '';
+  if(W && W.sceneReady){
+    const nm = realmTitle();
+    document.getElementById('titleTxt').textContent = nm;
+    document.title = nm;
+    updateMonarchChip();
+    updateHUD();
+    rerenderChronPanel();
+    housesDirtyFlag = true;
+    renderHousesPanel();
+  }
+}
+
 function initUI(){
   applyLang();
   document.querySelectorAll('#speeds button').forEach(b => {
@@ -6260,6 +6397,7 @@ function initUI(){
   document.getElementById('btnLabels').addEventListener('click', ()=>{ labelsOn = !labelsOn; });
   document.getElementById('btnHideUI').addEventListener('click', toggleUI);
   document.getElementById('btnStats').addEventListener('click', ()=>{ statsOn = !statsOn; document.getElementById('stats').style.display = statsOn?'block':'none'; });
+  document.getElementById('btnLang').addEventListener('click', ()=> setLang(LANG === 'ja' ? 'en' : 'ja'));
   window.addEventListener('hashchange', ()=>{
     const m = location.hash.match(/s=([^&]+)/);
     const s = m ? decodeURIComponent(m[1]) : null;
@@ -6391,22 +6529,22 @@ function inspectSettlement(s){
   goods += '</div>';
   showInspector(
     '<div class="ih"><span class="nm">'+s.name+'</span><span class="kd">'+LBL.kind(s.kind)+'</span><span class="x">✕</span></div><hr>'+
-    inspRow('Souls', fmt(Math.round(s.pop))) +
-    inspRow('Prosperity', Math.round(s.prosperity*100)+'%') +
-    inspRow('Unrest', Math.round(s.unrest)) +
-    inspRow('Bread for', Math.round(daysOfFood(s))+' days'+(s.hunger>0.3?' — hungry':'')) +
-    (s.wall ? inspRow('Walls', 'stone, gated') : '') +
-    inspRow('Roofs', s.buildings.length) +
+    inspRow(t('rowSouls'), fmt(Math.round(s.pop))) +
+    inspRow(t('rowProsperity'), Math.round(s.prosperity*100)+'%') +
+    inspRow(t('rowUnrest'), Math.round(s.unrest)) +
+    inspRow(t('rowBreadFor'), t('unitDays').replace('{n}', Math.round(daysOfFood(s)))+(s.hunger>0.3?t('valHungry'):'')) +
+    (s.wall ? inspRow(t('rowWalls'), t('valStoneGated')) : '') +
+    inspRow(t('rowRoofs'), s.buildings.length) +
     '<hr>' + goods);
 }
 function inspectBuilding(b, s){
   const grand = b.t===ARCH.KEEP || b.t===ARCH.TEMPLE || b.t===ARCH.TOWER;
   const nm = (grand ? '' : LBL.tierAdj(b.tier)) + LBL.arch(b.t);
-  let rows = inspRow('In', s.name);
-  if(b.t===ARCH.GRANARY) rows += inspRow('Holds', fmt(Math.round(s.stores.grain))+' grain (town stores)');
-  else if(b.t===ARCH.WAREHOUSE) rows += inspRow('Holds', 'trade goods of '+s.name);
-  else if(b.t===ARCH.KEEP) rows += inspRow('Seat of', 'the crown of '+W.realmName);
-  else if(!grand) rows += inspRow('Household', Math.max(2, Math.round(s.pop / Math.max(1,s.buildings.length)))+' souls');
+  let rows = inspRow(t('rowIn'), s.name);
+  if(b.t===ARCH.GRANARY) rows += inspRow(t('rowHolds'), t('valGrainTownStores').replace('{grain}', fmt(Math.round(s.stores.grain))));
+  else if(b.t===ARCH.WAREHOUSE) rows += inspRow(t('rowHolds'), t('valTradeGoodsOf').replace('{name}', s.name));
+  else if(b.t===ARCH.KEEP) rows += inspRow(t('rowSeatOf'), t('valCrownOf').replace('{name}', W.realmName));
+  else if(!grand) rows += inspRow(t('rowHousehold'), t('valHouseholdSouls').replace('{n}', Math.max(2, Math.round(s.pop / Math.max(1,s.buildings.length)))));
   showInspector(
     '<div class="ih"><span class="nm">'+nm+'</span><span class="kd">tier '+b.tier+'</span><span class="x">✕</span></div><hr>'+rows);
 }
@@ -6415,11 +6553,11 @@ function inspectAgent(a){
   const eta = Math.max(0, (a.departDay + a.route.dist/a.speed) - W.clock.day);
   showInspector(
     '<div class="ih"><span class="nm">'+LBL.agentKind(a.kind)+'</span><span class="kd">'+LBL.agentKindDesc(a.kind)+'</span><span class="x">✕</span></div><hr>'+
-    inspRow('Cargo', Math.round(a.qty)+' '+LBL.good(a.good)) +
-    inspRow('Route', a.src.name+' → '+a.dst.name) +
-    inspRow('Worth', '~'+fmt(Math.round(a.qty*priceOf(a.dst,a.good)))+' marks') +
-    inspRow('Arrives', eta < 0.5 ? 'soon' : 'in '+Math.ceil(eta)+' days') +
-    '<div class="ibtns"><button class="ubtn" onclick="ANNALS.followInspected()">Follow</button></div>');
+    inspRow(t('rowCargo'), Math.round(a.qty)+' '+LBL.good(a.good)) +
+    inspRow(t('rowRoute'), a.src.name+' → '+a.dst.name) +
+    inspRow(t('rowWorth'), '~'+t('unitMarks').replace('{n}', fmt(Math.round(a.qty*priceOf(a.dst,a.good))))) +
+    inspRow(t('rowArrives'), eta < 0.5 ? t('valSoon') : t('valInNDays').replace('{n}', Math.ceil(eta))) +
+    '<div class="ibtns"><button class="ubtn" onclick="ANNALS.followInspected()">'+t('followBtn')+'</button></div>');
 }
 function doPick(cx, cy){
   if(!W || !W.sceneReady) return;
@@ -6457,29 +6595,29 @@ function doPick(cx, cy){
     if(d < cD){ cD = d; cB = c; }
   }
   if(cB){
-    showInspector('<div class="ih"><span class="nm">A cairn</span><span class="kd">memorial</span><span class="x">✕</span></div><hr>'+
-      inspRow('Raised for', cB.name) + inspRow('In the year', Math.floor(cB.day/360)+1));
+    showInspector('<div class="ih"><span class="nm">'+t('kdCairnName')+'</span><span class="kd">'+t('kdCairnKd')+'</span><span class="x">✕</span></div><hr>'+
+      inspRow(t('rowRaisedFor'), cB.name) + inspRow(t('rowInTheYear'), Math.floor(cB.day/360)+1));
     return;
   }
   for(const camp of (W.banditCamps||[])){
     if(dist2d(hit.x, hit.z, camp.x, camp.z) < 24){
-      showInspector('<div class="ih"><span class="nm">A bandit camp</span><span class="kd">lawless</span><span class="x">✕</span></div><hr>'+
-        inspRow('Strength', Math.round(camp.strength)+' men') + inspRow('Raids', camp.ambushes));
+      showInspector('<div class="ih"><span class="nm">'+t('kdBanditCampName')+'</span><span class="kd">'+t('kdBanditCampKd')+'</span><span class="x">✕</span></div><hr>'+
+        inspRow(t('rowStrengthCamp'), t('unitMen').replace('{n}', Math.round(camp.strength))) + inspRow(t('rowRaids'), camp.ambushes));
       return;
     }
   }
   for(const lm of (W.landmarks||[])){
     if(dist2d(hit.x, hit.z, lm.x, lm.z) < (lm.kind === 'monastery' ? 34 : 16)){
       showInspector('<div class="ih"><span class="nm">'+lm.name+'</span><span class="kd">'+LBL.landmarkKind(lm.kind)+'</span><span class="x">✕</span></div><hr>'+
-        inspRow('Raised in the year', Math.floor(lm.day/360)+1) +
-        inspRow('Nearest town', nearestSettlement(lm.x, lm.z).s.name));
+        inspRow(t('rowRaisedInTheYear'), Math.floor(lm.day/360)+1) +
+        inspRow(t('rowNearestTown'), nearestSettlement(lm.x, lm.z).s.name));
       return;
     }
   }
   if(W.dragon && W.dragon.mesh && W.dragon.mesh.visible && dist2d(hit.x, hit.z, W.dragon.mesh.position.x, W.dragon.mesh.position.z) < 260){
-    showInspector('<div class="ih"><span class="nm">'+W.dragon.name+'</span><span class="kd">dragon</span><span class="x">✕</span></div><hr>'+
-      inspRow('Mood', LBL.dragonMood(W.dragon.state)) +
-      inspRow('Hoard', fmt(Math.round(W.dragon.hoard))+' marks'));
+    showInspector('<div class="ih"><span class="nm">'+W.dragon.name+'</span><span class="kd">'+t('kdDragon')+'</span><span class="x">✕</span></div><hr>'+
+      inspRow(t('rowMood'), LBL.dragonMood(W.dragon.state)) +
+      inspRow(t('rowHoard'), t('unitMarks').replace('{n}', fmt(Math.round(W.dragon.hoard)))));
     return;
   }
   for(const s of W.settlements){
@@ -6698,7 +6836,7 @@ function drawGraphs(){
       g.strokeStyle = 'rgba(43,33,25,0.10)';
       g.beginPath(); g.moveTo(xx, ty + 10); g.lineTo(xx, by); g.stroke();
       g.fillStyle = '#6b5c49';
-      g.fillText(LANG === 'ja' ? (y2 + '年') : ('Y' + y2), xx, by + 11);
+      g.fillText('Y' + y2, xx, by + 11);
     }
     // the line itself
     g.strokeStyle = pl.col; g.lineWidth = 1.6;
@@ -6796,13 +6934,14 @@ function directorFrame(nowMs, dt){
       CAM.follow = a;
       DIR.shot = {pri: 0, idle: true};
       if(CAM.tT > tFromAlt(220)) CAM.tT = tFromAlt(220);
-      showBeatCard(lastDateStr, 'On the road with a train of ' + LBL.good(a.good) + ', ' + a.src.name + ' to ' + a.dst.name + '.');
+      showBeatCard(lastDateStr, t('beatCardRoad').replace('{good}', LBL.good(a.good)).replace('{src}', a.src.name).replace('{dst}', a.dst.name));
     } else {
       CAM.follow = null;
       const s = W.settlements[(Math.random()*W.settlements.length)|0];
       DIR.shot = {pri: 0, idle: true};
       flyToQuiet(s.x, s.z, 560 + Math.random()*320);
-      showBeatCard(lastDateStr, s.name + ', in ' + SEASONS[Math.floor((day%360)/90)].toLowerCase() + '.');
+      const seasonWord = LANG === 'ja' ? SEASONS[Math.floor((day%360)/90)] : SEASONS[Math.floor((day%360)/90)].toLowerCase();
+      showBeatCard(lastDateStr, t('beatCardSettlement').replace('{name}', s.name).replace('{season}', seasonWord));
     }
   }
   // the shot breathes: slow orbit, then a gentle push-in
@@ -6876,9 +7015,12 @@ function updateMonarchChip(){
   const n = notable(W.pol.monarch);
   if(!n){ el.innerHTML = ''; return; }
   const cnt = W.nameCounts[n.given] || 1;
+  const monLabel = LANG === 'ja'
+    ? (n.sex==='m'?'国王':'女王') + n.given + (cnt>1 ? '（'+cnt+'代目）' : '')
+    : (n.sex==='m'?'King ':'Queen ') + n.given + (cnt>1 ? ' '+(ROMAN[cnt]||cnt) : '');
   el.innerHTML = '<img src="'+W.crownSigil.url+'" style="width:15px;height:15px;vertical-align:-3px;border-radius:2px"> <b>'+
-    (n.sex==='m'?'King ':'Queen ') + n.given + (cnt>1 ? ' '+(ROMAN[cnt]||cnt) : '') + '</b>' +
-    (W.pol.regency ? ' <span style="font-style:italic">(regency)</span>' : '');
+    monLabel + '</b>' +
+    (W.pol.regency ? ' <span style="font-style:italic">'+t('uiRegency')+'</span>' : '');
 }
 function renderHousesPanel(){
   const el = document.getElementById('tab-houses');
@@ -6886,11 +7028,11 @@ function renderHousesPanel(){
   if(!housesDirtyFlag) return;
   housesDirtyFlag = false;
   const mon = notable(W.pol.monarch);
-  let html = '<div class="hp-mon"><img src="'+W.crownSigil.url+'"><div><b>'+(mon ? monarchTitle(mon) : '—')+'</b><br>'+
-    '<span class="hp-sub">legitimacy '+Math.round(W.pol.legitimacy)+(W.pol.war ? ' · AT WAR' : '')+'</span></div></div>';
+  let html = '<div class="hp-mon"><img src="'+W.crownSigil.url+'"><div><b>'+(mon ? monarchTitleUI(mon) : '—')+'</b><br>'+
+    '<span class="hp-sub">'+t('rowLegitimacy')+' '+Math.round(W.pol.legitimacy)+(W.pol.war ? t('housesAtWar') : '')+'</span></div></div>';
   const heirs = mon ? livingChildren(mon) : [];
-  html += '<div class="hp-sub" style="margin:5px 0 8px">Succession: ' +
-    (heirs.length ? heirs.slice(0,3).map(h2 => h2.given+' ('+Math.floor(h2.age)+')').join(' → ') : '<i>none of the blood</i>') + '</div>';
+  html += '<div class="hp-sub" style="margin:5px 0 8px">'+t('housesSuccession') +
+    (heirs.length ? heirs.slice(0,3).map(h2 => h2.given+' ('+Math.floor(h2.age)+')').join(' → ') : '<i>'+t('housesNoneOfBlood')+'</i>') + '</div>';
   // living houses, plus only the most recently fallen
   const exiled = W.houses.map((h,i)=>({h,i})).filter(o=>o.h.exiled).slice(-2);
   const shown = W.houses.map((h,i)=>({h,i})).filter(o=>!o.h.exiled).concat(exiled);
@@ -6899,11 +7041,11 @@ function renderHousesPanel(){
     const head = notable(h.head);
     html += '<div class="hrow'+(h.exiled?' exiled':'')+'" data-h="'+i+'"><img src="'+h.url+'">'+
       '<div class="hmid"><b>House '+h.name+'</b><br><span class="hp-sub">'+
-      (h.exiled ? (h.ascended ? 'its blood wears the crown' : 'struck from the rolls') : (head ? nName(head) : '—')+' · '+h.seat.name+' · might '+fmt(mightOf(i)))+'</span>'+
+      (h.exiled ? (h.ascended ? t('housesBloodWearsCrown') : t('housesStruckFromRolls')) : (head ? nName(head) : '—')+' · '+h.seat.name+' · might '+fmt(mightOf(i)))+'</span>'+
       (h.exiled ? '' : '<div class="lbar"><div style="width:'+Math.round(h.loyalty)+'%"></div></div>')+
       '</div></div>';
   });
-  html += '<div class="drow" style="margin-top:9px"><button class="ubtn" id="btnTerr">'+(territoryOn?'Hide':'Show')+' territories (T)</button></div>';
+  html += '<div class="drow" style="margin-top:9px"><button class="ubtn" id="btnTerr">'+(territoryOn ? t('housesHideTerritories') : t('housesShowTerritories'))+'</button></div>';
   el.innerHTML = html;
   const bt = document.getElementById('btnTerr');
   if(bt) bt.addEventListener('click', ()=> setTerritory(!territoryOn));
@@ -6925,15 +7067,15 @@ function inspectNotable(n){
   const sig = h === -1 ? W.crownSigil.url : (h >= 0 ? W.houses[h].url : null);
   showInspector(
     '<div class="ih">'+(sig?'<img src="'+sig+'" style="width:22px;height:22px;border-radius:2px">':'')+
-    '<span class="nm">'+(n.role==='monarch' ? monarchTitle(n) : nName(n))+'</span>'+
-    '<span class="kd">'+(n.alive?'':'† ')+(LBL.role(n.role) || (h===-1?'of the blood royal':h>=0?'of House '+W.houses[h].name:'of the court'))+'</span><span class="x">✕</span></div><hr>'+
-    inspRow('Age', Math.floor(n.age)) +
-    inspRow('Nature', n.traits.map(LBL.trait).join(', ')) +
-    (par ? inspRow('Child of', nLink(par)) : '') +
-    (sp ? inspRow('Wed to', nLink(sp)) : '') +
-    (kids.length ? inspRow('Issue', kids.map(nLink).join(', ')) : '') +
-    (n.role==='monarch' ? inspRow('Legitimacy', Math.round(W.pol.legitimacy)) : '') +
-    '<div class="ibtns"><button class="ubtn" onclick="ANNALS.lineageInspected()">Lineage</button></div>');
+    '<span class="nm">'+(n.role==='monarch' ? monarchTitleUI(n) : nName(n))+'</span>'+
+    '<span class="kd">'+(n.alive?'':'† ')+(LBL.role(n.role) || (h===-1?t('kdBloodRoyal'):h>=0?t('kdOfHouse').replace('{house}', W.houses[h].name):t('kdOfCourt')))+'</span><span class="x">✕</span></div><hr>'+
+    inspRow(t('rowAge'), Math.floor(n.age)) +
+    inspRow(t('rowNature'), n.traits.map(LBL.trait).join(', ')) +
+    (par ? inspRow(t('rowChildOf'), nLink(par)) : '') +
+    (sp ? inspRow(t('rowWedTo'), nLink(sp)) : '') +
+    (kids.length ? inspRow(t('rowIssue'), kids.map(nLink).join(', ')) : '') +
+    (n.role==='monarch' ? inspRow(t('rowLegitimacy'), Math.round(W.pol.legitimacy)) : '') +
+    '<div class="ibtns"><button class="ubtn" onclick="ANNALS.lineageInspected()">'+t('lineageBtn')+'</button></div>');
 }
 function rootOf(n){
   let r = n, g = 0;
@@ -6964,9 +7106,10 @@ function lineageHTML(root){
 }
 function showLineage(n){
   const root = rootOf(n);
+  const rootName = root.given+(root.house>=0?' '+W.houses[root.house].name:'');
   showInspector(
-    '<div class="ih"><span class="nm">The line of '+root.given+(root.house>=0?' '+W.houses[root.house].name:'')+'</span>'+
-    '<span class="kd">lineage</span><span class="x">✕</span></div><hr>'+
+    '<div class="ih"><span class="nm">'+t('lineageName').replace('{name}', rootName)+'</span>'+
+    '<span class="kd">'+t('lineageKd')+'</span><span class="x">✕</span></div><hr>'+
     '<div class="tree">'+lineageHTML(root)+'</div>');
   document.getElementById('inspector').classList.add('wide');
 }
@@ -6974,13 +7117,13 @@ function inspectArmy(a){
   W.inspAgent = a;
   const cmdr = notable(a.commander);
   showInspector(
-    '<div class="ih"><span class="nm">'+(a.side==='crown' ? 'Host of the Crown' : 'Host of '+houseName(a.hi))+'</span>'+
+    '<div class="ih"><span class="nm">'+(a.side==='crown' ? t('armyHostCrown') : t('armyHostHouse').replace('{house}', W.houses[a.hi].name))+'</span>'+
     '<span class="kd">'+a.state+'</span><span class="x">✕</span></div><hr>'+
-    inspRow('Strength', fmt(Math.round(a.strength))+' men') +
-    inspRow('Morale', Math.round(a.morale*100)+'%') +
-    (cmdr ? inspRow('Commander', nName(cmdr)) : '') +
-    (a.target ? inspRow('Marching on', a.target.name) : '') +
-    '<div class="ibtns"><button class="ubtn" onclick="ANNALS.followInspected()">Follow</button></div>');
+    inspRow(t('rowStrengthArmy'), t('unitMen').replace('{n}', fmt(Math.round(a.strength)))) +
+    inspRow(t('rowMorale'), Math.round(a.morale*100)+'%') +
+    (cmdr ? inspRow(t('rowCommander'), nName(cmdr)) : '') +
+    (a.target ? inspRow(t('rowMarchingOn'), a.target.name) : '') +
+    '<div class="ibtns"><button class="ubtn" onclick="ANNALS.followInspected()">'+t('followBtn')+'</button></div>');
 }
 
 /* =======================================================================
@@ -7069,12 +7212,12 @@ async function forgeWorld(seed){
     buildFloraMeshes();
     buildLabels();
     buildTerritory();
-    const nm = 'The Annals of ' + W.realmName;
+    const nm = realmTitle();
     document.getElementById('loadTitle').innerHTML = '<span class="orn">✥</span>'+nm+'<span class="orn">✥</span>';
     document.getElementById('titleTxt').textContent = nm;
     document.getElementById('seedIn').value = seed;
     document.title = nm;
-    addStep('Here begins the chronicle.');
+    addStep(t('genChronicleBegins'));
     initEconomy();
     agentTemplates();
     buildAmbient();
