@@ -2893,17 +2893,18 @@ function dateStr(day){
   const y = Math.floor(day/360)+1, ds = Math.floor((day%360)/90), dn = Math.floor(day%90)+1;
   return ord(dn)+' of '+SEASONS[ds]+', Year '+y;
 }
-function chron(cls, text, x, z, pri){
+function chron(cls, msg, x, z, pri){
   // during catch-up ticking the clock is already ahead; stamp with the day being simulated
   const day = Math.min(Math.floor(W.clock.day), W.dayTicked !== undefined ? W.dayTicked : Math.floor(W.clock.day));
   if(pri === undefined) pri = ({reign:9, war:8, myth:9, fate:6})[cls] || 0;
-  const e = {day, cls, text, x, z, pri};
+  const e = {day, cls, key: msg.key, variant: msg.variant, args: msg.args, x, z, pri};
   W.chron.push(e);
   if(pri > 0 && x !== undefined && x !== null && W.beats){
     W.beats.push(e);
     if(W.beats.length > 60) W.beats.splice(0, W.beats.length - 60);
   }
   W.lastChronDay = day;
+  const text = renderChron(e);
   const sc = document.getElementById('chronScroll');
   const pinned = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
   const el = document.createElement('div');
@@ -2917,53 +2918,53 @@ function chron(cls, text, x, z, pri){
   if(pinned) sc.scrollTop = sc.scrollHeight;
 }
 const T = {
-  opening(){ return 'Here begin the Annals of '+W.realmName+'. The realm counts '+fmt(Math.round(W.realmPop))+' souls in '+W.settlements.length+' places of habitation, and the crown holds '+fmt(Math.round(W.treasury))+' gold marks.'; },
-  year(y){ return 'Here begins the Year '+y+'.'; },
-  winter(R){ return pick(R,[
-    'Winter closes the passes; the granaries are weighed and found '+(pick(R,['full enough','lighter than hoped','heavy with grain'])) + '.',
-    'The first snows came, and the roads grew quiet.']); },
-  harvest(q){
-    if(q > 1.25) return 'The harvest was bountiful beyond memory; the granaries of '+W.realmName+' groan with grain.';
-    if(q > 1.05) return 'A good harvest was brought in across the realm, and there was singing on the wagons.';
-    if(q > 0.85) return 'The harvest was fair — no more, no less — and the reeves marked their tallies.';
-    if(q > 0.7)  return 'A meagre harvest this year; the millers grind close and say little.';
-    return 'The harvest failed in the fields; men look to the granaries and pray for an open winter.';
+  opening(){ return {key:'opening', args:{realmName: W.realmName, pop: Math.round(W.realmPop), settlements: W.settlements.length, treasury: Math.round(W.treasury)}}; },
+  year(y){ return {key:'year', args:{y}}; },
+  winter(R){
+    const granary = pick(R,[0,1,2]);
+    const variant = pick(R,[0,1]);
+    return {key:'winter', variant, args:{granary}};
   },
-  hungerStart(s){ return 'Hunger stalks the lanes of '+s.name+'; bread is dear and tempers short.'; },
-  hungerEnd(s){ return 'The want in '+s.name+' has eased; there is bread again at honest prices.'; },
-  hungerDead(s, n){ return n+' souls were carried out of '+s.name+' this season, dead of plain want.'; },
-  famineDeep(s, n){ return 'The famine in '+s.name+' deepens; '+(n>0 ? n+' dead of want and' : 'there is')+' no relief yet upon the roads.'; },
-  grainRelief(src, dst){ return 'A caravan of grain from '+src.name+' brought relief to hungry '+dst.name+'.'; },
-  firstRoute(a, b, g){ return 'Merchants now ply the road between '+a.name+' and '+b.name+', laden with '+G_NAME[g]+'.'; },
-  firstSea(a, b, g){ return 'A cog put out from '+a.name+' for '+b.name+', her hold full of '+G_NAME[g]+' — the realm takes to the sea.'; },
-  richCaravan(a, b, g, v){ return pick(W.rng.hist, [
-    'A rich caravan of '+G_NAME[g]+' came to '+b.name+' from '+a.name+'; the crown took its due of '+fmt(Math.round(Math.min(v*W.rates.tax, 40)))+' marks.',
-    'Mule bells on the '+b.name+' road: '+G_NAME[g]+' out of '+a.name+', and the tollmen smiling.',
-    'The drovers of '+a.name+' brought '+G_NAME[g]+' to '+b.name+' and drank most of the profit by nightfall.',
-    'Heavy-laden with '+G_NAME[g]+', a train from '+a.name+' creaked into '+b.name+' at dusk.']); },
-  founding(s, src){ return pick(W.rng.hist, [
-    'Settlers out of '+src.name+' raised the first roofs of '+s.name+'; the crown blessed the venture with a charter and 150 marks.',
-    'A new village is begun at '+s.name+', a hard day’s walk from '+src.name+'. May the soil be kind.']); },
-  clearing(s){ return pick(W.rng.hist, [
-    'The axes rang about '+s.name+'; the wood gives ground to plough and pasture.',
-    'Charcoal smoke and felled oaks at '+s.name+' — the village eats into the forest.']); },
-  abandon(s){ return pick(W.rng.hist, [
-    'Roofs stand empty at the edge of '+s.name+'; thatch rots and grass grows in the lanes.',
-    s.name+' shrinks; the outermost yards are given back to the crows.']); },
-  roadRecap(a, b, n){ return 'The clerks reckon the road between '+a.name+' and '+b.name+' the busiest this year: '+n+' laden trains passed.'; },
-  inn(s){ return 'Where the road rests its wagons, an inn has grown roofs and a name — men call it '+s.name+'.'; },
-  growth(s){ return pick(W.rng.hist, [
-    'New roofs rise along the lanes of '+s.name+'; masons and thatchers are busy.',
-    s.name+' grows; the smell of fresh-cut timber hangs over its yards.']); },
-  migration(a, b){ return 'Families took the road from '+a.name+' to '+b.name+', seeking fuller boards.'; },
-  prosper(s){ return s.name+' prospers; its market hums from matins to dusk.'; },
-  treasury(n){ return 'The crown’s coffers passed '+fmt(n)+' gold marks; the clerks bought new ink.'; },
-  flavor(R){ return pick(R,[
-    'Wolves were heard beyond the wood’s eaves, and the shepherds slept badly.',
-    'Rain lay long upon the fields, and some say it means nothing at all.',
-    'A pedlar came through selling ribbons and lies, and did fair trade in both.',
-    'An old man in the capital swears the river spoke his name. He is much discussed.',
-    'The roads were dry and the carters made good time all this month.']); }
+  harvest(q){
+    const variant = q > 1.25 ? 0 : q > 1.05 ? 1 : q > 0.85 ? 2 : q > 0.7 ? 3 : 4;
+    return {key:'harvest', variant, args:{realmName: W.realmName}};
+  },
+  hungerStart(s){ return {key:'hungerStart', args:{sName: s.name}}; },
+  hungerEnd(s){ return {key:'hungerEnd', args:{sName: s.name}}; },
+  hungerDead(s, n){ return {key:'hungerDead', args:{sName: s.name, n}}; },
+  famineDeep(s, n){ return {key:'famineDeep', args:{sName: s.name, n}}; },
+  grainRelief(src, dst){ return {key:'grainRelief', args:{srcName: src.name, dstName: dst.name}}; },
+  firstRoute(a, b, g){ return {key:'firstRoute', args:{aName: a.name, bName: b.name, good: g}}; },
+  firstSea(a, b, g){ return {key:'firstSea', args:{aName: a.name, bName: b.name, good: g}}; },
+  richCaravan(a, b, g, v){
+    const variant = pick(W.rng.hist,[0,1,2,3]);
+    return {key:'richCaravan', variant, args:{aName: a.name, bName: b.name, good: g, due: Math.round(Math.min(v*W.rates.tax, 40))}};
+  },
+  founding(s, src){
+    const variant = pick(W.rng.hist,[0,1]);
+    return {key:'founding', variant, args:{sName: s.name, srcName: src.name}};
+  },
+  clearing(s){
+    const variant = pick(W.rng.hist,[0,1]);
+    return {key:'clearing', variant, args:{sName: s.name}};
+  },
+  abandon(s){
+    const variant = pick(W.rng.hist,[0,1]);
+    return {key:'abandon', variant, args:{sName: s.name}};
+  },
+  roadRecap(a, b, n){ return {key:'roadRecap', args:{aName: a.name, bName: b.name, n}}; },
+  inn(s){ return {key:'inn', args:{sName: s.name}}; },
+  growth(s){
+    const variant = pick(W.rng.hist,[0,1]);
+    return {key:'growth', variant, args:{sName: s.name}};
+  },
+  migration(a, b){ return {key:'migration', args:{aName: a.name, bName: b.name}}; },
+  prosper(s){ return {key:'prosper', args:{sName: s.name}}; },
+  treasury(n){ return {key:'treasury', args:{n}}; },
+  flavor(R){
+    const variant = pick(R,[0,1,2,3,4]);
+    return {key:'flavor', variant};
+  }
 };
 function fmt(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
@@ -3348,7 +3349,7 @@ function removeBuildings(s, n){
 function foundVillage(day, near){
   const act = !!(near && near.act);   // a deliberate charter: honor the chosen ground
   if(W.settlements.length >= 14){
-    if(act) chron('crown','The petition for a new charter was refused: the realm has towns enough, say the clerks, who must draw the maps.', near.x, near.z, 3);
+    if(act) chron('crown',{key:'charterRefused'}, near.x, near.z, 3);
     return false;
   }
   const R = W.rng.hist;
@@ -3386,7 +3387,7 @@ function foundVillage(day, near){
     }
   }
   if(!best || (!act && best.score < (near ? 0.42 : 0.7))){
-    if(act) chron('crown','The crown’s surveyors walked the chosen ground and pronounced it unfit for a charter — too steep, too wet, or too near a neighbor. The clerk kept his fee.', near.x, near.z, 4);
+    if(act) chron('crown',{key:'charterUnfit'}, near.x, near.z, 4);
     return false;
   }
   const s = {
@@ -3430,7 +3431,7 @@ function foundVillage(day, near){
     W.rebuildQueue.add(s);
     chron('realm', T.inn(s), s.x, s.z);
   } else if(near && near.act){
-    chron('crown', 'By charter and coin, '+s.name+' is founded where the crown pointed; the first winter will judge the choice.', s.x, s.z, 5);
+    chron('crown', {key:'charterFounded', args:{sName: s.name}}, s.x, s.z, 5);
   } else {
     chron('realm', T.founding(s, src || nearest), s.x, s.z);
   }
@@ -3483,31 +3484,229 @@ function tryGrowBuildings(s, n){
 
 /* ---------- politics: the crown, the houses, and their wars ---------- */
 Object.assign(T, {
-  reign(n){ return 'Here begin the years of ' + monarchTitle(n) + '.'; },
-  crownDied(n, cause){ return monarchTitle(n) + ' died ' + cause + ', aged ' + Math.floor(n.age) + '. The realm holds its breath.'; },
-  died(n, cause){ return nName(n) + (n.role ? ', ' + n.role + ',' : '') + ' died ' + cause + ', aged ' + Math.floor(n.age) + '.'; },
-  born(kid, father){ return 'A child, ' + kid.given + ', was born to ' + nName(father) + '; the bells were rung.'; },
-  wed(a, b){ return nName(a) + ' was wed to ' + nName(b) + '; there was feasting, and the wine ran short.'; },
-  regency(heir, regent){ return 'The heir, ' + heir.given + ', is not yet of age. ' + nName(regent) + ' rules as regent, and the great houses watch.'; },
-  crisis(){ return 'The crown lies unclaimed — no heir of the blood survives. The great houses eye the empty throne.'; },
-  councilCrown(n){ return 'Finding no better road, the council of houses has offered the crown to ' + nName(n) + '.'; },
-  warDeclared(rebels, spark){ return rebels.map(houseName).join(' and ') + ' ' + (rebels.length > 1 ? 'have' : 'has') + ' raised banners against the crown — ' + spark + '. It is war.'; },
-  battle(win, lose, site, cas){ return pick(W.rng.hist, [
-    'Battle was joined near ' + site + ': the banners of ' + win + ' broke ' + lose + ', and some ' + cas + ' men were left on the field.',
-    'At ' + site + ' the host of ' + lose + ' was thrown back by ' + win + '; the crows were well fed.']); },
-  epithet(n){ return 'For his conduct in the field, men now name him ' + n.given + ' ' + n.epithet + '.'; },
-  cmdrFell(n, site){ return nName(n) + ' fell in the fighting near ' + site + '.'; },
-  siege(s, side){ return 'The banners of ' + side + ' sit before ' + s.name + '; the gates are barred and the wells are counted.'; },
-  captured(s, side, sack){ return sack
-    ? s.name + ' was taken by ' + side + ' and given to the sack; smoke stood over it for three days.'
-    : s.name + ' has yielded to ' + side + ' and flies new colors.'; },
-  peaceRebelWin(n){ return 'The war is done. The old line is cast down, and ' + monarchTitle(n) + ' takes the throne by right of arms.'; },
-  peaceCrownWin(hi){ return 'The rising is broken. ' + houseName(hi) + ' is stripped of seat and name, its sigil struck from the rolls.'; },
-  peaceExhaust(){ return 'Peace, of a grey sort: both sides bled white and neither gained a yard. The scribes call it victory anyway.'; },
-  assassinated(n){ return monarchTitle(n) + ' was found dead at first light — a blade in the dark. No man was caught; every man is suspected.'; },
-  riot(s){ return 'Bread riots in ' + s.name + '; stalls burned before order was whipped home.'; },
-  grudge(a, b){ return houseName(a) + ' nurses a grudge against ' + houseName(b) + '; there are cold words at feasts.'; }
+  reign(n){ return {key:'reign', args:{monarch: monarchTitle(n)}}; },
+  crownDied(n, cause){ return {key:'crownDied', args:{monarch: monarchTitle(n), cause, age: Math.floor(n.age)}}; },
+  died(n, cause){ return {key:'died', args:{name: nName(n), role: n.role || null, cause, age: Math.floor(n.age)}}; },
+  born(kid, father){ return {key:'born', args:{kidGiven: kid.given, fatherName: nName(father)}}; },
+  wed(a, b){ return {key:'wed', args:{aName: nName(a), bName: nName(b)}}; },
+  regency(heir, regent){ return {key:'regency', args:{heirGiven: heir.given, regentName: nName(regent)}}; },
+  crisis(){ return {key:'crisis'}; },
+  councilCrown(n){ return {key:'councilCrown', args:{name: nName(n)}}; },
+  warDeclared(rebels, spark){ return {key:'warDeclared', args:{houses: rebels.map(houseName), spark}}; },
+  battle(win, lose, site, cas){
+    const variant = pick(W.rng.hist,[0,1]);
+    return {key:'battle', variant, args:{win, lose, site, cas}};
+  },
+  epithet(n){ return {key:'epithet', args:{given: n.given, epithet: n.epithet}}; },
+  cmdrFell(n, site){ return {key:'cmdrFell', args:{name: nName(n), site}}; },
+  siege(s, side){ return {key:'siege', args:{sName: s.name, side}}; },
+  captured(s, side, sack){ return {key:'captured', args:{sName: s.name, side, sack}}; },
+  peaceRebelWin(n){ return {key:'peaceRebelWin', args:{monarch: monarchTitle(n)}}; },
+  peaceCrownWin(hi){ return {key:'peaceCrownWin', args:{house: houseName(hi)}}; },
+  peaceExhaust(){ return {key:'peaceExhaust'}; },
+  assassinated(n){ return {key:'assassinated', args:{monarch: monarchTitle(n)}}; },
+  riot(s){ return {key:'riot', args:{sName: s.name}}; },
+  grudge(a, b){ return {key:'grudge', args:{aName: houseName(a), bName: houseName(b)}}; }
 });
+
+/* ---------- EN chronicle renderer: key/variant/args -> display string ---------- */
+const EN = {
+  opening(a){ return 'Here begin the Annals of '+a.realmName+'. The realm counts '+fmt(a.pop)+' souls in '+a.settlements+' places of habitation, and the crown holds '+fmt(a.treasury)+' gold marks.'; },
+  year(a){ return 'Here begins the Year '+a.y+'.'; },
+  winter(a, v){
+    if(v === 0) return 'Winter closes the passes; the granaries are weighed and found '+['full enough','lighter than hoped','heavy with grain'][a.granary]+'.';
+    return 'The first snows came, and the roads grew quiet.';
+  },
+  harvest(a, v){
+    if(v === 0) return 'The harvest was bountiful beyond memory; the granaries of '+a.realmName+' groan with grain.';
+    if(v === 1) return 'A good harvest was brought in across the realm, and there was singing on the wagons.';
+    if(v === 2) return 'The harvest was fair — no more, no less — and the reeves marked their tallies.';
+    if(v === 3) return 'A meagre harvest this year; the millers grind close and say little.';
+    return 'The harvest failed in the fields; men look to the granaries and pray for an open winter.';
+  },
+  hungerStart(a){ return 'Hunger stalks the lanes of '+a.sName+'; bread is dear and tempers short.'; },
+  hungerEnd(a){ return 'The want in '+a.sName+' has eased; there is bread again at honest prices.'; },
+  hungerDead(a){ return a.n+' souls were carried out of '+a.sName+' this season, dead of plain want.'; },
+  famineDeep(a){ return 'The famine in '+a.sName+' deepens; '+(a.n>0 ? a.n+' dead of want and' : 'there is')+' no relief yet upon the roads.'; },
+  grainRelief(a){ return 'A caravan of grain from '+a.srcName+' brought relief to hungry '+a.dstName+'.'; },
+  firstRoute(a){ return 'Merchants now ply the road between '+a.aName+' and '+a.bName+', laden with '+G_NAME[a.good]+'.'; },
+  firstSea(a){ return 'A cog put out from '+a.aName+' for '+a.bName+', her hold full of '+G_NAME[a.good]+' — the realm takes to the sea.'; },
+  richCaravan(a, v){
+    const good = G_NAME[a.good];
+    if(v === 0) return 'A rich caravan of '+good+' came to '+a.bName+' from '+a.aName+'; the crown took its due of '+fmt(a.due)+' marks.';
+    if(v === 1) return 'Mule bells on the '+a.bName+' road: '+good+' out of '+a.aName+', and the tollmen smiling.';
+    if(v === 2) return 'The drovers of '+a.aName+' brought '+good+' to '+a.bName+' and drank most of the profit by nightfall.';
+    return 'Heavy-laden with '+good+', a train from '+a.aName+' creaked into '+a.bName+' at dusk.';
+  },
+  founding(a, v){
+    return v === 0
+      ? 'Settlers out of '+a.srcName+' raised the first roofs of '+a.sName+'; the crown blessed the venture with a charter and 150 marks.'
+      : 'A new village is begun at '+a.sName+', a hard day’s walk from '+a.srcName+'. May the soil be kind.';
+  },
+  clearing(a, v){
+    return v === 0
+      ? 'The axes rang about '+a.sName+'; the wood gives ground to plough and pasture.'
+      : 'Charcoal smoke and felled oaks at '+a.sName+' — the village eats into the forest.';
+  },
+  abandon(a, v){
+    return v === 0
+      ? 'Roofs stand empty at the edge of '+a.sName+'; thatch rots and grass grows in the lanes.'
+      : a.sName+' shrinks; the outermost yards are given back to the crows.';
+  },
+  roadRecap(a){ return 'The clerks reckon the road between '+a.aName+' and '+a.bName+' the busiest this year: '+a.n+' laden trains passed.'; },
+  inn(a){ return 'Where the road rests its wagons, an inn has grown roofs and a name — men call it '+a.sName+'.'; },
+  growth(a, v){
+    return v === 0
+      ? 'New roofs rise along the lanes of '+a.sName+'; masons and thatchers are busy.'
+      : a.sName+' grows; the smell of fresh-cut timber hangs over its yards.';
+  },
+  migration(a){ return 'Families took the road from '+a.aName+' to '+a.bName+', seeking fuller boards.'; },
+  prosper(a){ return a.sName+' prospers; its market hums from matins to dusk.'; },
+  treasury(a){ return 'The crown’s coffers passed '+fmt(a.n)+' gold marks; the clerks bought new ink.'; },
+  flavor(a, v){
+    return ['Wolves were heard beyond the wood’s eaves, and the shepherds slept badly.',
+      'Rain lay long upon the fields, and some say it means nothing at all.',
+      'A pedlar came through selling ribbons and lies, and did fair trade in both.',
+      'An old man in the capital swears the river spoke his name. He is much discussed.',
+      'The roads were dry and the carters made good time all this month.'][v];
+  },
+
+  reign(a){ return 'Here begin the years of ' + a.monarch + '.'; },
+  crownDied(a){ return a.monarch + ' died ' + a.cause + ', aged ' + a.age + '. The realm holds its breath.'; },
+  died(a){ return a.name + (a.role ? ', ' + a.role + ',' : '') + ' died ' + a.cause + ', aged ' + a.age + '.'; },
+  born(a){ return 'A child, ' + a.kidGiven + ', was born to ' + a.fatherName + '; the bells were rung.'; },
+  wed(a){ return a.aName + ' was wed to ' + a.bName + '; there was feasting, and the wine ran short.'; },
+  regency(a){ return 'The heir, ' + a.heirGiven + ', is not yet of age. ' + a.regentName + ' rules as regent, and the great houses watch.'; },
+  crisis(){ return 'The crown lies unclaimed — no heir of the blood survives. The great houses eye the empty throne.'; },
+  councilCrown(a){ return 'Finding no better road, the council of houses has offered the crown to ' + a.name + '.'; },
+  warDeclared(a){ return a.houses.join(' and ') + ' ' + (a.houses.length > 1 ? 'have' : 'has') + ' raised banners against the crown — ' + a.spark + '. It is war.'; },
+  battle(a, v){
+    return v === 0
+      ? 'Battle was joined near ' + a.site + ': the banners of ' + a.win + ' broke ' + a.lose + ', and some ' + a.cas + ' men were left on the field.'
+      : 'At ' + a.site + ' the host of ' + a.lose + ' was thrown back by ' + a.win + '; the crows were well fed.';
+  },
+  epithet(a){ return 'For his conduct in the field, men now name him ' + a.given + ' ' + a.epithet + '.'; },
+  cmdrFell(a){ return a.name + ' fell in the fighting near ' + a.site + '.'; },
+  siege(a){ return 'The banners of ' + a.side + ' sit before ' + a.sName + '; the gates are barred and the wells are counted.'; },
+  captured(a){ return a.sack
+    ? a.sName + ' was taken by ' + a.side + ' and given to the sack; smoke stood over it for three days.'
+    : a.sName + ' has yielded to ' + a.side + ' and flies new colors.'; },
+  peaceRebelWin(a){ return 'The war is done. The old line is cast down, and ' + a.monarch + ' takes the throne by right of arms.'; },
+  peaceCrownWin(a){ return 'The rising is broken. ' + a.house + ' is stripped of seat and name, its sigil struck from the rolls.'; },
+  peaceExhaust(){ return 'Peace, of a grey sort: both sides bled white and neither gained a yard. The scribes call it victory anyway.'; },
+  assassinated(a){ return a.monarch + ' was found dead at first light — a blade in the dark. No man was caught; every man is suspected.'; },
+  riot(a){ return 'Bread riots in ' + a.sName + '; stalls burned before order was whipped home.'; },
+  grudge(a){ return a.aName + ' nurses a grudge against ' + a.bName + '; there are cold words at feasts.'; },
+
+  charterRefused(){ return 'The petition for a new charter was refused: the realm has towns enough, say the clerks, who must draw the maps.'; },
+  charterUnfit(){ return 'The crown’s surveyors walked the chosen ground and pronounced it unfit for a charter — too steep, too wet, or too near a neighbor. The clerk kept his fee.'; },
+  charterFounded(a){ return 'By charter and coin, '+a.sName+' is founded where the crown pointed; the first winter will judge the choice.'; },
+
+  houseRestored(a){ return 'House '+a.house+' is restored to the rolls — its blood now wears the crown, and the clerks have amended their books accordingly.'; },
+  houseRaised(a){ return 'The crown has raised House ' + a.house + ' to the rolls of the great houses, granting it the seat of ' + a.seat + '.'; },
+  cadetClaims(a){ return 'A cousin of House ' + a.house + ', long in the country, has come to claim the empty seat at ' + a.seat + '.'; },
+  grudgeInsult(a, v){
+    return [
+      'The crown’s foresters hanged two of House '+a.house+'’s men for poaching. House '+a.house+' remembers.',
+      'At the feast the crown’s champion unhorsed the heir of House '+a.house+', and laughed. The laugh was the mistake.',
+      'The levies of House '+a.house+' were called to mend the king’s roads, and never paid.',
+      'A border stone on the '+a.seat+' marches was moved in the night. Both sides deny it. Both sides moved it.',
+      'A grant of mill-rights that House '+a.house+' calls ancient was ruled void by the crown’s clerks.'
+    ][v];
+  },
+  succContested(){ return 'A claimant’s petition is read in every market: the succession is contested.'; },
+
+  droughtBroken(){ return 'The drought has broken; rain fell all night, and men stood out in it laughing.'; },
+  droughtStart(){ return 'Drought. The wells sink and the fields crack; the priests are busy and the millers grim.'; },
+  floodStart(){ return 'The river has burst its banks; brown water stands in the riverside lanes and the bridges groan.'; },
+  fireStart(a){ return 'Fire in '+a.sName+' — '+a.cause+' — and the wind deciding whose roofs go with it.'; },
+  fireOut(a){ return 'The fire in '+a.sName+' has burnt out; '+a.lost+' roofs are ash. Rebuilding waits on better days.'; },
+  plagueStart(a){ return 'Plague in '+a.sName+'. '+a.how+'; the pyres are lit and the gates are watched.'; },
+  plagueEnd(a){ return 'The pestilence in '+a.sName+' has passed; '+fmt(a.dead)+' were buried in it. The bells may rest.'; },
+  quake(a){ return 'The earth shook'+(a.nearName ? ' beneath '+a.nearName : '')+'; walls cracked, and men remembered their prayers.'; },
+
+  banditsRumor(){ return 'There is talk of masterless men camped in the deep woods; carters now travel in company.'; },
+  ambush(a){ return 'A caravan of '+G_NAME[a.good]+' out of '+a.srcName+' was set upon near the woods; the drovers came in bloodied and light.'; },
+  banditKing(a){ return 'The woods have a king now — men name him '+a.given+' '+a.epithet+', and toast him quietly.'; },
+  banditBounty(){ return 'The crown has posted a bounty on the greenwood men, and sent soldiers to collect it.'; },
+  banditsCrushed(){ return 'The bounty was paid: the camp in the greenwood was burned, its men scattered or hanged.'; },
+  banditsRepelled(){ return 'The crown’s men went into the greenwood after the bandits, and fewer came out.'; },
+
+  comet(a, v){
+    const head = [
+      'A comet crosses the heavens, trailing cold fire.',
+      'A bearded star stands in the west and will not be talked away.',
+      'A new light crawls among the fixed stars, dragging its hair behind it.'
+    ][v];
+    return head + ' ' + (a.doubled ? 'The wise say the rolls of fate are doubled this year.' : 'Some will say, later, that it foretold everything.');
+  },
+  eclipse(a, v){
+    return [
+      'The sun was eaten at midday and given back grudgingly. The hens went to roost; the wise said nothing.',
+      'At noon a shadow crossed the sun, and for a hundred heartbeats every bell in the realm rang itself hoarse.',
+      'The sun wore black. Ploughs stopped mid-furrow, and three confessions were made that had waited years.',
+      'Day became a bruise-colored dusk. The astronomers called it natural, which convinced no one.',
+      'The sun failed, and was restored. The price of candles did not come down for a month.'
+    ][v];
+  },
+  redmoon(a, v){
+    return [
+      'The moon rose red as a wound. Doors were barred early, and prayers said twice.',
+      'A copper moon hung low the whole night. The dogs would not stop; neither would the rumors.',
+      'The moon came up the color of old blood. The midwives report a busy, uneasy night.',
+      'A red moon stood over the realm like a sealed letter no one wished to open.'
+    ][v];
+  },
+  omen(a, v){
+    return [
+      'A two-headed calf was born near '+a.sName+'; it lived an hour and will be argued over for a generation.',
+      'It rained frogs for the length of a psalm at '+a.sName+'. The priest preached on it for a month; the frogs kept their own counsel.',
+      'A lamb was born near '+a.sName+' with a mark like a crown. It was bought thrice, stolen twice, and eaten once.',
+      'The bees of '+a.sName+' swarmed the church tower and would not be moved. The wardens call it devotion; the beekeeper calls it theft.',
+      'A well at '+a.sName+' gave sweet water where it had always given brack. First came pilgrims, then peddlers, then a toll.'
+    ][v];
+  },
+  prophetRise(){ return 'A prophet walks the roads, barefoot and loud. Crowds gather. Grain does not.'; },
+  prophetCry(a, v){
+    return 'The prophet '+a.given+' cried '+[
+      'doom upon the granaries',
+      'that the river would remember its old bed',
+      'woe to crowned heads',
+      'that the stars owe men nothing'
+    ][v]+'.';
+  },
+
+  dragonWakes(a){ return a.name+' is awake. Shepherds on the high pastures saw wings against the stars, and did not stay to count them.'; },
+  dragonRaid(a){ return a.name+' fell upon '+a.tName+', took '+fmt(a.take)+' marks of the crown’s gold, and left fire for a receipt.'; },
+  dragonSlain(a){ return a.monarch+' rode to the mountain with picked men and came down with the head. The hoard — '+fmt(a.hoard)+' marks — came after, on eleven mules.'; },
+  dragonKillsMonarch(a){ return a.monarch+' went up the mountain against '+a.name+', and did not come down. The dragon sleeps on gold.'; },
+  dragonTribute(a){ return 'Tribute went up the mountain — '+fmt(a.trib)+' marks — and the realm bought itself five years of quiet sky.'; },
+  dragonNone(){ return 'Men went up to wake the mountain and found only stone and wind.'; },
+  dragonEmpty(){ return 'The mountain is empty; its tenant is dead. The gold, men note, was never found again.'; },
+
+  shrineRaised(a){ return 'A shrine to the road-saints was raised where the ways part near '+a.near+'; carters leave pennies and take luck.'; },
+  windmillRaised(a){ return a.sName+' has raised a windmill on the hill; children argue over whether it is a giant.'; },
+  abbeyFounded(a){ return a.nm+' is founded in the quiet country; the brothers brew, keep bees, and improve the road.'; },
+  hermitSettles(a){ return 'A hermit has taken to the old woods near '+a.near+'; he blesses travellers, and curses loudly at everything else.'; },
+  whiteHart(a){ return 'A white hart was seen at dawn in the woods near '+a.sName+', and vanished like a held breath. It is taken for a blessing.'; },
+  fallenStar(a){ return 'A star fell burning in the fields near '+a.near+'. The smiths paid gold for the iron, and the priests for the silence.'; },
+  whaleAshore(a){ return 'A great whale came ashore near '+a.hbName+': a season of oil and meat, and the smell of it for longer.'; },
+  wolfWinter(a){ return 'A wolf-winter: packs bold as tax collectors at the very gates of '+a.sName+'. Shepherds sleep armed.'; },
+  tourney(a){ return 'The crown held a great tourney at '+a.cName+': three days of splintered lances, two broken collarbones, and one immortal upset.'; },
+
+  progressStart(a){ return a.monarch+' rides out on royal progress; the roads are swept ahead and complained about behind.'; },
+  progressEnd(){ return 'The progress is done; the crown returns home lighter of purse and heavier of gifts.'; },
+  progressStop(a){ return a.monarch+' came to '+a.tName+'; the town scrubbed itself raw and the ale ran out by vespers.'; },
+  midsummer(a){ return 'Midsummer: bonfires on the green of '+a.capName+', ale on the crown, and three betrothals sworn by morning.'; },
+
+  actGold(){ return 'The crown was granted 5,000 gold marks by graces best not questioned.'; },
+  actBless(){ return 'The High Priest blessed the fields with great ceremony; the crown paid for the incense.'; },
+  actRaze(a){ return 'A building in '+a.sName+' was pulled down by crown order. No reason was given, which made ten rumors.'; }
+};
+function renderChron(e){
+  const fn = EN[e.key];
+  return fn ? fn(e.args || {}, e.variant) : '';
+}
 function notable(id){ return id == null ? null : W.notables.find(n => n.id === id); }
 function livingChildren(n){ return W.notables.filter(k => k.alive && k.parent === n.id).sort((a,b) => b.age - a.age); }
 function mightOf(hi){
@@ -3588,7 +3787,7 @@ function crownNotable(n, day){
   // the crown cannot sit upon a struck name
   if(n.house >= 0 && W.houses[n.house] && W.houses[n.house].exiled && !W.houses[n.house].ascended){
     W.houses[n.house].exiled = false;
-    chron('crown','House '+W.houses[n.house].name+' is restored to the rolls — its blood now wears the crown, and the clerks have amended their books accordingly.', null, null, 6);
+    chron('crown', {key:'houseRestored', args:{house: W.houses[n.house].name}}, null, null, 6);
   }
   // every succession tests fealty — old oaths die with the old monarch
   W.houses.forEach(h => { if(!h.exiled){ h.loyalty = clamp(h.loyalty + rr(W.rng.hist, -13*W.rates.aggression, 5), 2, 98); h.bond = false; } });
@@ -4370,7 +4569,7 @@ function raiseHouse(day){
   h.head = head.id;
   const sp = makeNotable({house: hi, sex: head.sex==='m'?'f':'m', age: head.age + rr(R,-5,4), spouse: head.id, rng: R});
   head.spouse = sp.id;
-  chron('crown', 'The crown has raised House ' + hn + ' to the rolls of the great houses, granting it the seat of ' + seat.name + '.', seat.x, seat.z);
+  chron('crown', {key:'houseRaised', args:{house: hn, seat: seat.name}}, seat.x, seat.z);
   housesDirty();
 }
 function tickPolitics(day){
@@ -4410,7 +4609,7 @@ function tickPolitics(day){
       if(!W.notables.some(n => n.alive && n.house === hi)){
         const cadet = makeNotable({house: hi, age: rr(R, 24, 40), role: 'head', rng: R});
         h.head = cadet.id;
-        chron('crown', 'A cousin of House ' + h.name + ', long in the country, has come to claim the empty seat at ' + h.seat.name + '.', h.seat.x, h.seat.z);
+        chron('crown', {key:'cadetClaims', args:{house: h.name, seat: h.seat.name}}, h.seat.x, h.seat.z);
         housesDirty();
       }
     });
@@ -4460,13 +4659,7 @@ function tickPolitics(day){
     const h = cand.length ? pick(R, cand) : null;
     if(h && chance(R, 0.18*W.rates.aggression)){
       h.loyalty = clamp(h.loyalty - rr(R, 6, 14), 2, 98);
-      chron('crown', pick(R, [
-        'The crown’s foresters hanged two of House '+h.name+'’s men for poaching. House '+h.name+' remembers.',
-        'At the feast the crown’s champion unhorsed the heir of House '+h.name+', and laughed. The laugh was the mistake.',
-        'The levies of House '+h.name+' were called to mend the king’s roads, and never paid.',
-        'A border stone on the '+h.seat.name+' marches was moved in the night. Both sides deny it. Both sides moved it.',
-        'A grant of mill-rights that House '+h.name+' calls ancient was ruled void by the crown’s clerks.'
-      ]), h.seat.x, h.seat.z, 4);
+      chron('crown', {key:'grudgeInsult', variant: pick(R,[0,1,2,3,4]), args:{house: h.name, seat: h.seat.name}}, h.seat.x, h.seat.z, 4);
       housesDirty();
     }
   }
@@ -4500,7 +4693,7 @@ function actAssassinate(){
   maybeWar(W.dayTicked, 'the murder of the monarch', 44);
 }
 function actContest(){
-  chron('crown', 'A claimant’s petition is read in every market: the succession is contested.', null, null);
+  chron('crown', {key:'succContested'}, null, null);
   W.houses.forEach(h => { if(!h.exiled) h.loyalty = clamp(h.loyalty - 12, 0, 100); });
   maybeWar(W.dayTicked, 'a contested succession', 48);
   housesDirty();
@@ -4538,7 +4731,7 @@ function tickWeather(day){
      chance(R, 0.0006*W.rates.disaster*fateMult(day))) startDrought(day);
   if(W.drought && day > W.drought){
     W.drought = null;
-    chron('fate','The drought has broken; rain fell all night, and men stood out in it laughing.', W.settlements[0].x, W.settlements[0].z, 5);
+    chron('fate', {key:'droughtBroken'}, W.settlements[0].x, W.settlements[0].z, 5);
   }
   if(wt.state === 'storm' && chance(R, 0.02*W.rates.disaster*fateMult(day))){
     const s = pick(R, W.settlements);
@@ -4553,12 +4746,12 @@ function tickWeather(day){
 function startDrought(day){
   W.drought = day + ri(W.rng.hist, 50, 90);
   W.lastDrought = day;
-  chron('fate','Drought. The wells sink and the fields crack; the priests are busy and the millers grim.', W.settlements[0].x, W.settlements[0].z, 7);
+  chron('fate', {key:'droughtStart'}, W.settlements[0].x, W.settlements[0].z, 7);
 }
 function startFlood(day){
   W.lastFlood = day; W.floodMeter = 0; W.floodF = 1; W.riverDirty = true;
   const rp = W.rivers[0] ? W.rivers[0].pts[(W.rivers[0].pts.length*0.6)|0] : W.settlements[0];
-  chron('fate','The river has burst its banks; brown water stands in the riverside lanes and the bridges groan.', rp.x, rp.z, 7);
+  chron('fate', {key:'floodStart'}, rp.x, rp.z, 7);
   W.settlements.forEach(s => {
     const gi = idx(Math.round(worldToGrid(s.x)), Math.round(worldToGrid(s.z)));
     if(W.distWater[gi]*CELL < 130){
@@ -4582,7 +4775,7 @@ function igniteFire(s, cause, day, atB){
   fireFxFor(s, b);
   if(!s.fireChron){
     s.fireChron = true;
-    chron('fate','Fire in '+s.name+' — '+cause+' — and the wind deciding whose roofs go with it.', s.x, s.z, 8);
+    chron('fate', {key:'fireStart', args:{sName: s.name, cause}}, s.x, s.z, 8);
   }
 }
 function fireFxFor(s, b){
@@ -4636,7 +4829,7 @@ function tickFires(day){
     }
     if(!s.fire.burning.length){
       const lost = s.ruins.filter(r2 => day - r2.day < 5).length;
-      chron('fate','The fire in '+s.name+' has burnt out; '+lost+' roofs are ash. Rebuilding waits on better days.', s.x, s.z);
+      chron('fate', {key:'fireOut', args:{sName: s.name, lost}}, s.x, s.z);
       s.fire = null; s.fireChron = false;
       s.prosperity = Math.max(0.08, s.prosperity - 0.018*lost);
       s.unrest = Math.min(100, s.unrest + lost*1.3);
@@ -4650,7 +4843,7 @@ function infect(s, day, how){
   if(s.sus !== undefined && s.sus < 0.45) return;   // the town remembers this sickness
   s.inf = 0.03;
   s.plagueFlag = true;
-  chron('fate','Plague in '+s.name+'. '+(how||'It came in with the caravans')+'; the pyres are lit and the gates are watched.', s.x, s.z, 7);
+  chron('fate', {key:'plagueStart', args:{sName: s.name, how: how || 'It came in with the caravans'}}, s.x, s.z, 7);
 }
 function tickPlague(day){
   const R = W.rng.hist;
@@ -4669,7 +4862,7 @@ function tickPlague(day){
         s.inf = 0;
         if(s.plagueFlag){
           s.plagueFlag = false;
-          chron('fate','The pestilence in '+s.name+' has passed; '+fmt(Math.round(s.plagueDead))+' were buried in it. The bells may rest.', s.x, s.z, 6);
+          chron('fate', {key:'plagueEnd', args:{sName: s.name, dead: Math.round(s.plagueDead)}}, s.x, s.z, 6);
           s.plagueDead = 0;
         }
       }
@@ -4716,7 +4909,7 @@ function spawnBanditCamp(day, at){
   camp.mesh.position.set(x, hAt(x,z), z);
   scene.add(camp.mesh);
   W.banditCamps.push(camp);
-  chron('fate','There is talk of masterless men camped in the deep woods; carters now travel in company.', x, z, 5);
+  chron('fate', {key:'banditsRumor'}, x, z, 5);
   return camp;
 }
 function removeCamp(camp){
@@ -4744,12 +4937,12 @@ function tickBandits(day){
         camp.strength += 14;
         camp.ambushes++;
         battleDust(p.x, p.z, day);
-        chron('fate','A caravan of '+G_NAME[a.good]+' out of '+a.src.name+' was set upon near the woods; the drovers came in bloodied and light.', p.x, p.z, 5);
+        chron('fate', {key:'ambush', args:{good: a.good, srcName: a.src.name}}, p.x, p.z, 5);
         if(camp.strength > 150 && !W.banditKing){
           const bk = makeNotable({house:-2, age: rr(R,26,44), role: 'Bandit King', rng: R});
           bk.epithet = 'of the Greenwood';
           W.banditKing = bk.id;
-          chron('fate','The woods have a king now — men name him '+bk.given+' '+bk.epithet+', and toast him quietly.', camp.x, camp.z, 6);
+          chron('fate', {key:'banditKing', args:{given: bk.given, epithet: bk.epithet}}, camp.x, camp.z, 6);
         }
       }
     }
@@ -4768,7 +4961,7 @@ function tickBandits(day){
       scene.add(pa.mesh);
       W.armies.push(pa);
       camp.patrol = pa;
-      chron('crown','The crown has posted a bounty on the greenwood men, and sent soldiers to collect it.', cap.x, cap.z, 4);
+      chron('crown', {key:'banditBounty'}, cap.x, cap.z, 4);
     }
   }
   // patrols arriving
@@ -4781,13 +4974,13 @@ function tickBandits(day){
       battleDust(camp.x, camp.z, day);
       if(chance(R, winP)){
         removeCamp(camp);
-        chron('fate','The bounty was paid: the camp in the greenwood was burned, its men scattered or hanged.', camp.x, camp.z, 5);
+        chron('fate', {key:'banditsCrushed'}, camp.x, camp.z, 5);
         if(W.banditKing){ const bk = notable(W.banditKing); if(bk && chance(R,0.5)){ killNotable(bk, 'at a rope’s end', day); W.banditKing = null; } }
         disbandArmy(a, W.settlements[0]);
       } else {
         camp.strength += 30;
         camp.patrol = null;
-        chron('fate','The crown’s men went into the greenwood after the bandits, and fewer came out.', camp.x, camp.z, 5);
+        chron('fate', {key:'banditsRepelled'}, camp.x, camp.z, 5);
         disbandArmy(a, W.settlements[0]);
       }
     }
@@ -4798,7 +4991,7 @@ function tickBandits(day){
 function earthquake(day, x, z){
   const R = W.rng.hist;
   const near = nearestSettlement(x, z).s;
-  chron('fate','The earth shook'+(near ? ' beneath '+near.name : '')+'; walls cracked, and men remembered their prayers.', x, z, 8);
+  chron('fate', {key:'quake', args:{nearName: near ? near.name : null}}, x, z, 8);
   W.settlements.forEach(s => {
     const d = dist2d(s.x, s.z, x, z);
     if(d > 900) return;
@@ -4821,11 +5014,7 @@ function sendComet(day){
   W.comet = { startMs: performance.now(), dur: 40000 };
   ensureCometMesh();
   if(W.rates.myth === 2) W.cometYear = Math.floor(day/360);
-  chron('myth', pick(W.rng.hist, [
-    'A comet crosses the heavens, trailing cold fire.',
-    'A bearded star stands in the west and will not be talked away.',
-    'A new light crawls among the fixed stars, dragging its hair behind it.'
-  ]) + ' ' + (W.rates.myth === 2 ? 'The wise say the rolls of fate are doubled this year.' : 'Some will say, later, that it foretold everything.'), W.settlements[0].x, W.settlements[0].z, 9);
+  chron('myth', {key:'comet', variant: pick(W.rng.hist,[0,1,2]), args:{doubled: W.rates.myth === 2}}, W.settlements[0].x, W.settlements[0].z, 9);
   bumpUnrest(3);
 }
 function tickOmens(day){
@@ -4837,44 +5026,27 @@ function tickOmens(day){
     if(kind === 'comet') sendComet(day);
     else if(kind === 'eclipse'){
       W.eclipseUntil = performance.now() + 20000;
-      chron('myth', pick(R, [
-        'The sun was eaten at midday and given back grudgingly. The hens went to roost; the wise said nothing.',
-        'At noon a shadow crossed the sun, and for a hundred heartbeats every bell in the realm rang itself hoarse.',
-        'The sun wore black. Ploughs stopped mid-furrow, and three confessions were made that had waited years.',
-        'Day became a bruise-colored dusk. The astronomers called it natural, which convinced no one.',
-        'The sun failed, and was restored. The price of candles did not come down for a month.'
-      ]), W.settlements[0].x, W.settlements[0].z, 8);
+      chron('myth', {key:'eclipse', variant: pick(R,[0,1,2,3,4])}, W.settlements[0].x, W.settlements[0].z, 8);
       bumpUnrest(4*myth);
     } else if(kind === 'redmoon'){
       W.redMoonUntil = day + 2;
-      chron('myth', pick(R, [
-        'The moon rose red as a wound. Doors were barred early, and prayers said twice.',
-        'A copper moon hung low the whole night. The dogs would not stop; neither would the rumors.',
-        'The moon came up the color of old blood. The midwives report a busy, uneasy night.',
-        'A red moon stood over the realm like a sealed letter no one wished to open.'
-      ]), null, null, 6);
+      chron('myth', {key:'redmoon', variant: pick(R,[0,1,2,3])}, null, null, 6);
       bumpUnrest(3*myth);
     } else {
       const s = pick(R, W.settlements);
-      chron('myth', pick(R, [
-        'A two-headed calf was born near '+s.name+'; it lived an hour and will be argued over for a generation.',
-        'It rained frogs for the length of a psalm at '+s.name+'. The priest preached on it for a month; the frogs kept their own counsel.',
-        'A lamb was born near '+s.name+' with a mark like a crown. It was bought thrice, stolen twice, and eaten once.',
-        'The bees of '+s.name+' swarmed the church tower and would not be moved. The wardens call it devotion; the beekeeper calls it theft.',
-        'A well at '+s.name+' gave sweet water where it had always given brack. First came pilgrims, then peddlers, then a toll.'
-      ]), s.x, s.z, 5);
+      chron('myth', {key:'omen', variant: pick(R,[0,1,2,3,4]), args:{sName: s.name}}, s.x, s.z, 5);
       bumpUnrest(2);
     }
   }
   if(myth === 2 && !W.prophet && chance(R, 0.0008)){
     const p = makeNotable({house: -2, age: rr(R,40,68), role: 'Prophet', rng: R});
     W.prophet = p.id;
-    chron('myth','A prophet walks the roads, barefoot and loud. Crowds gather. Grain does not.', W.settlements[0].x, W.settlements[0].z, 6);
+    chron('myth', {key:'prophetRise'}, W.settlements[0].x, W.settlements[0].z, 6);
   }
   if(W.prophet && chance(R, 0.004)){
     const p = notable(W.prophet);
     if(!p || !p.alive) W.prophet = null;
-    else chron('myth','The prophet '+p.given+' cried '+pick(R,['doom upon the granaries','that the river would remember its old bed','woe to crowned heads','that the stars owe men nothing'])+'.', null, null);
+    else chron('myth', {key:'prophetCry', variant: pick(R,[0,1,2,3]), args:{given: p.given}}, null, null);
   }
 }
 
@@ -4898,7 +5070,7 @@ function wakeDragon(day){
   D.state = 'outbound'; D.phaseStart = day; D.phaseDur = 1.2;
   D.target = W.settlements[0];
   ensureDragonMesh();
-  chron('myth', D.name+' is awake. Shepherds on the high pastures saw wings against the stars, and did not stay to count them.', W.peak.x, W.peak.z, 10);
+  chron('myth', {key:'dragonWakes', args:{name: D.name}}, W.peak.x, W.peak.z, 10);
 }
 function advanceDragon(day){
   const D = W.dragon, R = W.rng.hist, t = D.target;
@@ -4908,7 +5080,7 @@ function advanceDragon(day){
     igniteFire(t, 'dragonfire', day);
     const take = Math.min(Math.max(0, W.treasury)*0.35, 20000);
     W.treasury -= take; D.hoard += take;
-    chron('myth', D.name+' fell upon '+t.name+', took '+fmt(Math.round(take))+' marks of the crown’s gold, and left fire for a receipt.', t.x, t.z, 10);
+    chron('myth', {key:'dragonRaid', args:{name: D.name, tName: t.name, take: Math.round(take)}}, t.x, t.z, 10);
   } else if(D.state === 'raiding'){
     D.state = 'homing'; D.phaseStart = day; D.phaseDur = 1.2;
   } else if(D.state === 'homing'){
@@ -4923,16 +5095,16 @@ function advanceDragon(day){
         W.treasury += D.hoard;
         if(!mon.epithet) mon.epithet = 'the Dragonslayer';
         W.pol.legitimacy = clamp(W.pol.legitimacy + 20, 0, 100);
-        chron('myth', monarchTitle(mon)+' rode to the mountain with picked men and came down with the head. The hoard — '+fmt(Math.round(D.hoard))+' marks — came after, on eleven mules.', W.peak.x, W.peak.z, 10);
+        chron('myth', {key:'dragonSlain', args:{monarch: monarchTitle(mon), hoard: Math.round(D.hoard)}}, W.peak.x, W.peak.z, 10);
       } else {
-        chron('myth', monarchTitle(mon)+' went up the mountain against '+D.name+', and did not come down. The dragon sleeps on gold.', W.peak.x, W.peak.z, 10);
+        chron('myth', {key:'dragonKillsMonarch', args:{monarch: monarchTitle(mon), name: D.name}}, W.peak.x, W.peak.z, 10);
         killNotable(mon, 'in dragonfire on the mountain', day);
       }
     } else {
       const trib = Math.min(Math.max(0, W.treasury)*0.25, 8000);
       W.treasury -= trib; D.hoard += trib;
       D.sleepUntil = day + 1800;
-      chron('myth','Tribute went up the mountain — '+fmt(Math.round(trib))+' marks — and the realm bought itself five years of quiet sky.', W.peak.x, W.peak.z, 8);
+      chron('myth', {key:'dragonTribute', args:{trib: Math.round(trib)}}, W.peak.x, W.peak.z, 8);
     }
   }
 }
@@ -5033,7 +5205,7 @@ function tickLandmarks(day){
       W.settlements.forEach(s => { if(dist2d(x,z,s.x,s.z) < s.R + 60) clear = false; });
       if(clear){
         addLandmark('shrine', x, z, 'a wayside shrine', day);
-        chron('realm','A shrine to the road-saints was raised where the ways part near '+nearestSettlement(x,z).s.name+'; carters leave pennies and take luck.', x, z, 3);
+        chron('realm', {key:'shrineRaised', args:{near: nearestSettlement(x,z).s.name}}, x, z, 3);
       }
     }
   }
@@ -5056,7 +5228,7 @@ function tickLandmarks(day){
       if(best){
         s.windmill = true;
         addLandmark('windmill', best.x, best.z, 'the windmill of '+s.name, day);
-        chron('realm', s.name+' has raised a windmill on the hill; children argue over whether it is a giant.', best.x, best.z, 4);
+        chron('realm', {key:'windmillRaised', args:{sName: s.name}}, best.x, best.z, 4);
         break;
       }
     }
@@ -5075,7 +5247,7 @@ function tickLandmarks(day){
       const lm = addLandmark('monastery', x, z, nm, day);
       addLabelRaw(x, z, 'geo', nm, 20, null);
       clearTreesAround({x, z, clearedR: 0, R: 40}, 55);
-      chron('crown', nm+' is founded in the quiet country; the brothers brew, keep bees, and improve the road.', x, z, 6);
+      chron('crown', {key:'abbeyFounded', args:{nm}}, x, z, 6);
       W.pol.legitimacy = clamp(W.pol.legitimacy + 4, 0, 100);
       break;
     }
@@ -5090,7 +5262,7 @@ function tickLandmarks(day){
       W.settlements.forEach(s => { if(dist2d(x,z,s.x,s.z) < 500) far = false; });
       if(!far) continue;
       addLandmark('hermitage', x, z, 'a hermitage', day);
-      chron('flavor','A hermit has taken to the old woods near '+nearestSettlement(x,z).s.name+'; he blesses travellers, and curses loudly at everything else.', x, z, 3);
+      chron('flavor', {key:'hermitSettles', args:{near: nearestSettlement(x,z).s.name}}, x, z, 3);
       break;
     }
   }
@@ -5104,31 +5276,31 @@ function rareEvents(day){
   const roll = R();
   if(roll < 0.15 && myth){
     const s = pick(R, W.settlements);
-    chron('myth','A white hart was seen at dawn in the woods near '+s.name+', and vanished like a held breath. It is taken for a blessing.', s.x, s.z, 6);
+    chron('myth', {key:'whiteHart', args:{sName: s.name}}, s.x, s.z, 6);
     W.pol.legitimacy = clamp(W.pol.legitimacy + 2, 0, 100);
   } else if(roll < 0.28 && myth){
     const x = rr(R,-2200,2200), z = rr(R,-2200,2200);
     if(!W.waterMask[idx(Math.round(worldToGrid(x)), Math.round(worldToGrid(z)))]){
       addLandmark('starstone', x, z, 'the fallen star', day);
       W.treasury += 400;
-      chron('myth','A star fell burning in the fields near '+nearestSettlement(x,z).s.name+'. The smiths paid gold for the iron, and the priests for the silence.', x, z, 8);
+      chron('myth', {key:'fallenStar', args:{near: nearestSettlement(x,z).s.name}}, x, z, 8);
     }
   } else if(roll < 0.42 && W.hasCoast){
     const hb = W.settlements.find(s => s.harbor);
     if(hb){
       hb.stores.fish += 3200;
-      chron('realm','A great whale came ashore near '+hb.name+': a season of oil and meat, and the smell of it for longer.', hb.x, hb.z, 5);
+      chron('realm', {key:'whaleAshore', args:{hbName: hb.name}}, hb.x, hb.z, 5);
     }
   } else if(roll < 0.56 && season === 3){
     const s = pick(R, W.settlements);
     s.unrest = Math.min(100, s.unrest + 8);
-    chron('fate','A wolf-winter: packs bold as tax collectors at the very gates of '+s.name+'. Shepherds sleep armed.', s.x, s.z, 5);
+    chron('fate', {key:'wolfWinter', args:{sName: s.name}}, s.x, s.z, 5);
   } else if(roll < 0.64 && avgProsperity() > 0.6 && W.treasury > 800){
     W.treasury -= 350;
     W.pol.legitimacy = clamp(W.pol.legitimacy + 4, 0, 100);
     W.houses.forEach(h => { if(!h.exiled) h.loyalty = clamp(h.loyalty + 2, 0, 100); });
     const c = W.settlements[0];
-    chron('crown','The crown held a great tourney at '+c.name+': three days of splintered lances, two broken collarbones, and one immortal upset.', c.x, c.z, 6);
+    chron('crown', {key:'tourney', args:{cName: c.name}}, c.x, c.z, 6);
   } else if(!W.progress && !W.pol.war){
     startRoyalProgress(day);
   }
@@ -5154,7 +5326,7 @@ function startRoyalProgress(day){
   scene.add(a.mesh);
   W.armies.push(a);
   W.progress = a;
-  chron('crown', monarchTitle(mon)+' rides out on royal progress; the roads are swept ahead and complained about behind.', cap.x, cap.z, 6);
+  chron('crown', {key:'progressStart', args:{monarch: monarchTitle(mon)}}, cap.x, cap.z, 6);
 }
 function progressDaily(day){
   const a = W.progress;
@@ -5171,12 +5343,12 @@ function progressDaily(day){
     if(t === W.settlements[0]){
       disbandArmy(a, W.settlements[0]);
       W.progress = null;
-      chron('crown','The progress is done; the crown returns home lighter of purse and heavier of gifts.', t.x, t.z, 4);
+      chron('crown', {key:'progressEnd'}, t.x, t.z, 4);
       return;
     }
     t.unrest = Math.max(0, t.unrest - 8);
     if(t.owner >= 0 && W.houses[t.owner]) W.houses[t.owner].loyalty = clamp(W.houses[t.owner].loyalty + 4, 0, 100);
-    chron('crown', monarchTitle(mon)+' came to '+t.name+'; the town scrubbed itself raw and the ale ran out by vespers.', t.x, t.z, 6);
+    chron('crown', {key:'progressStop', args:{monarch: monarchTitle(mon), tName: t.name}}, t.x, t.z, 6);
     a.stopIdx++;
     const next = a.stopIdx < a.stops.length ? a.stops[a.stopIdx] : W.settlements[0];
     const fi = W.settlements.indexOf(t), ni = W.settlements.indexOf(next);
@@ -5202,7 +5374,7 @@ function tickDay(day){
   // calendar entries
   if(doy === 0) chron('year', T.year(Math.floor(day/360)+1));
   if(doy === 271 && chance(R,0.55)) chron('flavor', T.winter(R), null, null);
-  if(doy === 150 && chance(R,0.6)) chron('realm','Midsummer: bonfires on the green of '+W.settlements[0].name+', ale on the crown, and three betrothals sworn by morning.', W.settlements[0].x, W.settlements[0].z, 3);
+  if(doy === 150 && chance(R,0.6)) chron('realm', {key:'midsummer', args:{capName: W.settlements[0].name}}, W.settlements[0].x, W.settlements[0].z, 3);
   tickWeather(day);
   tickFires(day);
   tickPlague(day);
@@ -5905,8 +6077,8 @@ function exportChronicle(){
   if(!W || !W.chron) return;
   let txt = 'THE ANNALS OF ' + W.realmName.toUpperCase() + '\r\nseed ' + W.seed + '\r\n';
   W.chron.forEach(e => {
-    if(e.cls === 'year') txt += '\r\n== ' + e.text + ' ==\r\n';
-    else txt += '[' + dateStr(e.day) + '] ' + e.text + '\r\n';
+    if(e.cls === 'year') txt += '\r\n== ' + renderChron(e) + ' ==\r\n';
+    else txt += '[' + dateStr(e.day) + '] ' + renderChron(e) + '\r\n';
   });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([txt], {type:'text/plain'}));
@@ -6332,7 +6504,7 @@ function directorFrame(nowMs, dt){
     DIR.until = nowMs + (best.pri >= 9 ? 20000 : best.pri >= 6 ? 15000 : 11000);
     CAM.follow = null;
     flyToQuiet(best.x, best.z, best.pri >= 8 ? 760 : 430);
-    showBeatCard(dateStr(best.day), best.text);
+    showBeatCard(dateStr(best.day), renderChron(best));
   } else if(!cur || nowMs >= DIR.until){
     DIR.until = nowMs + 15000;
     DIR.phase = 0;
@@ -6377,18 +6549,18 @@ function runAct(name){
   if(name === 'assassinate') actAssassinate();
   else if(name === 'contest') actContest();
   else if(name === 'marriage') arrangeMarriage(true);
-  else if(name === 'gold'){ W.treasury += 5000; chron('crown','The crown was granted 5,000 gold marks by graces best not questioned.', null, null); }
+  else if(name === 'gold'){ W.treasury += 5000; chron('crown', {key:'actGold'}, null, null); }
   else if(name === 'flood') startFlood(day);
   else if(name === 'drought'){ if(!W.drought) startDrought(day); }
   else if(name === 'comet') sendComet(day);
   else if(name === 'bless'){
     W.blessNext = true;
     W.pol.legitimacy = clamp(W.pol.legitimacy + 3, 0, 100);
-    chron('crown','The High Priest blessed the fields with great ceremony; the crown paid for the incense.', W.settlements[0].x, W.settlements[0].z, 3);
+    chron('crown', {key:'actBless'}, W.settlements[0].x, W.settlements[0].z, 3);
   }
   else if(name === 'dragon'){
-    if(!W.rates.myth) chron('flavor','Men went up to wake the mountain and found only stone and wind.', W.peak.x, W.peak.z);
-    else if(W.dragon.dead) chron('flavor','The mountain is empty; its tenant is dead. The gold, men note, was never found again.', W.peak.x, W.peak.z);
+    if(!W.rates.myth) chron('flavor', {key:'dragonNone'}, W.peak.x, W.peak.z);
+    else if(W.dragon.dead) chron('flavor', {key:'dragonEmpty'}, W.peak.x, W.peak.z);
     else wakeDragon(day);
   }
 }
@@ -6411,7 +6583,7 @@ function execActAt(name, p){
       bs.buildings.splice(bs.buildings.indexOf(bb), 1);
       bs.ruins.push({x: bb.x, z: bb.z, ry: bb.ry, day});
       W.rebuildQueue.add(bs);
-      chron('fate','A building in '+bs.name+' was pulled down by crown order. No reason was given, which made ten rumors.', bb.x, bb.z, 4);
+      chron('fate', {key:'actRaze', args:{sName: bs.name}}, bb.x, bb.z, 4);
     } else flash('nothing to raze there');
   }
 }
@@ -6743,6 +6915,10 @@ function frame(nowMs){
 window.ANNALS = {
   ready: false,
   get world(){ return W; },
+  // exposes the closure-scoped English renderer for automated checks (golden tests, etc.) —
+  // W.chron entries only carry {key, variant, args}, not baked text, so callers outside
+  // this closure need this to reconstruct the display string.
+  chronText(e){ return renderChron(e); },
   stats(){ return { fps: Math.round(fpsAvg), calls: renderer.info.render.calls, tris: renderer.info.render.triangles,
     buildings: countBuildings(), trees: W.flora ? W.flora.dec.length+W.flora.pine.length : 0, seed: W.seed, realm: W.realmName,
     treasury: Math.round(W.treasury||0), pop: Math.round(W.realmPop||0),
