@@ -3557,15 +3557,19 @@ Object.assign(T, {
    lm.kind, ...) are untouched — these tables and LBL only govern what gets shown.
    role/trait/kind/good/arch/tierAdj/agentKind/agentKindDesc/landmarkKind/dragonMood
    below are LANG-aware, for general UI (inspector, houses panel, HUD). epithet/
-   fireCause/plagueHow/cause are deliberately NOT lang-aware: they get resolved inside
-   the EN{} chron-template renderer (or eagerly into chron args — see T.died), so making
-   them follow the current LANG would leak Japanese into what must stay pure-English
-   chronicle body text (deferred to a later PR; the golden tests only ever exercise
-   English, and a ja-mode chron dump must still come out byte-identical to it).
+   fireCause/plagueHow/cause are now also LANG-aware (PR4): epithet/fireCause/plagueHow
+   are resolved at render time inside the EN{}/JA{} chron-template renderer, so a live
+   language toggle re-resolves them correctly. cause is the one exception — it gets
+   baked into chron args eagerly by T.died/T.crownDied (see the CAUSE_EN/CAUSE_JA note
+   there), so a death's cause clause is fixed in whichever language was active when the
+   notable died, not the language active when it's later read; this mirrors the existing,
+   permanent decision that monarchTitle()/houseName()/nName() stay English-only in chron
+   args (see the realmTitle/monarchTitleUI comment near LANG toggle handling).
    NOTE: LBL.good() is LANG-aware for UI (inspector/settlement goods) but the EN{}
    chron templates that mention goods (firstRoute/firstSea/richCaravan/ambush) must
-   read G_NAME[key] directly instead — using LBL.good() there leaks Japanese good
-   names into the chronicle and breaks the ja-mode byte-identity requirement above. */
+   read G_NAME[key] directly instead — using LBL.good() there would leak Japanese good
+   names into the pure-English EN{} output. The JA{} chron templates (PR4) are free to
+   call LBL.good() since that's the ja-only rendering path. */
 const ROLE_EN = {
   monarch: 'monarch', consort: 'consort', head: 'head',
   'High Priest': 'High Priest', 'Master of Coin': 'Master of Coin', 'Court Chronicler': 'Court Chronicler',
@@ -3606,13 +3610,26 @@ const EPITHET_EN = {
   lionheart: 'the Lionheart', farsighted: 'the Farsighted', bold: 'the Bold',
   greenwood: 'of the Greenwood', dragonslayer: 'the Dragonslayer'
 };
+const EPITHET_JA = {
+  ironhand: '鉄腕公', unbowed: '不屈公', swift: '疾風公', grim: '冷厳公',
+  lionheart: '獅子心王', farsighted: '先見公', bold: '豪胆公',
+  greenwood: '緑林公', dragonslayer: '竜殺し公'
+};
 const FIRE_CAUSE_EN = {
   lightning: 'a lightning-strike', earthquake: 'the earthquake',
   dragonfire: 'dragonfire', unnatural: 'no honest cause that any could name'
 };
+const FIRE_CAUSE_JA = {
+  lightning: '落雷', earthquake: '地震',
+  dragonfire: '竜の吐きし炎', unnatural: '何人も名付け得ぬ正体不明の火種'
+};
 const PLAGUE_HOW_EN = {
   caravans: 'It came in with the caravans', rats: 'It began with the rats in the grain',
   unnatural: 'It came, men whisper, by no natural road'
+};
+const PLAGUE_HOW_JA = {
+  caravans: '隊商とともに入り来たれり', rats: '穀物に潜みし鼠より始まれり',
+  unnatural: '人々曰く、自然ならざる道より来たれりと'
 };
 // killNotable's death cause: a small nested {key, variant, args} message, same shape
 // as a chron entry, rendered eagerly into T.died/T.crownDied's args (see LBL.cause).
@@ -3622,6 +3639,16 @@ const CAUSE_EN = {
   childbed(){ return 'in childbed'; },
   rope(){ return 'at a rope’s end'; },
   dragonfire(){ return 'in dragonfire on the mountain'; }
+};
+// JA cause clauses are adverbial phrases meant to sit directly before 崩ず/死す
+// (see EN.crownDied/EN.died's a.cause usage) — a structural rewrite, not a literal
+// translation of the English prepositional phrases above.
+const CAUSE_JA = {
+  battle(a){ return a.site + '近くの合戦にて'; },
+  natural(a, v){ return ['熱病にて','腹くだしにて','眠りの中に静かに','落馬にて','冬の寒さにて'][v]; },
+  childbed(){ return '産褥にて'; },
+  rope(){ return '絞首台にて'; },
+  dragonfire(){ return '山にて竜の炎に焼かれて'; }
 };
 const LBL = {
   good(g){ return LANG === 'ja' ? (GOOD_JA[g] || g) : (G_NAME[g] || g); },
@@ -3634,11 +3661,10 @@ const LBL = {
   agentKindDesc(k){ return LANG === 'ja' ? (AGENT_KIND_DESC_JA[k] || k) : (AGENT_KIND_DESC_EN[k] || k); },
   landmarkKind(k){ return LANG === 'ja' ? (LANDMARK_KIND_JA[k] || k) : (LANDMARK_KIND_EN[k] || k); },
   dragonMood(state){ return LANG === 'ja' ? (DRAGON_MOOD_JA[state] || '独占欲が強い') : (DRAGON_MOOD_EN[state] || 'proprietary'); },
-  // always English — see file-header note above
-  epithet(k){ return k ? (EPITHET_EN[k] || k) : k; },
-  fireCause(k){ return FIRE_CAUSE_EN[k] || k; },
-  plagueHow(k){ return PLAGUE_HOW_EN[k] || k; },
-  cause(c){ if(!c) return ''; const fn = CAUSE_EN[c.key]; return fn ? fn(c.args||{}, c.variant) : ''; }
+  epithet(k){ if(!k) return k; return LANG === 'ja' ? (EPITHET_JA[k] || k) : (EPITHET_EN[k] || k); },
+  fireCause(k){ return LANG === 'ja' ? (FIRE_CAUSE_JA[k] || k) : (FIRE_CAUSE_EN[k] || k); },
+  plagueHow(k){ return LANG === 'ja' ? (PLAGUE_HOW_JA[k] || k) : (PLAGUE_HOW_EN[k] || k); },
+  cause(c){ if(!c) return ''; const map = LANG === 'ja' ? CAUSE_JA : CAUSE_EN; const fn = map[c.key]; return fn ? fn(c.args||{}, c.variant) : ''; }
 };
 
 /* ---------- EN chronicle renderer: key/variant/args -> display string ---------- */
@@ -3835,8 +3861,210 @@ const EN = {
   actBless(){ return 'The High Priest blessed the fields with great ceremony; the crown paid for the incense.'; },
   actRaze(a){ return 'A building in '+a.sName+' was pulled down by crown order. No reason was given, which made ten rumors.'; }
 };
+
+/* ---------- JA chronicle renderer: key/variant/args -> display string ----------
+   Mirrors EN{} key-for-key and variant-for-variant (EN is canonical; this dict must
+   never add/drop a variant branch). Classical annals register (常体、擬古調), per the
+   approved style samples. Proper nouns (names, settlements, houses, realm) stay in
+   Latin script and are spliced in as-is, same as EN. Goods use LBL.good() (ja-only
+   path, so no leak risk) where EN reads G_NAME directly. */
+const JA = {
+  opening(a){ return 'ここに'+a.realmName+'の年代記、始まる。この国、'+a.settlements+'の邑に'+fmt(a.pop)+'人の民を数え、王庫に'+fmt(a.treasury)+'金マルクを蔵す。'; },
+  year(a){ return 'ここに'+a.y+'年、始まる。'; },
+  winter(a, v){
+    if(v === 0) return '冬、山道を閉ざす。蔵の穀物を量れば、'+['十分に足れり','望みしより乏し','穀物満ちて重し'][a.granary]+'。';
+    return '初雪来たりて、街道は静まりぬ。';
+  },
+  harvest(a, v){
+    if(v === 0) return '実り、往古より豊か。'+a.realmName+'の蔵、穀物に軋む。';
+    if(v === 1) return '国中、良き実りを得たり。荷車の上には歌声あり。';
+    if(v === 2) return '実り、可もなく不可もなし。代官ら、帳面に記す。';
+    if(v === 3) return '今年の実り乏し。粉屋は口少なに石臼を挽く。';
+    return '実り、田に絶えたり。人々、蔵を仰ぎて暖き冬を祈る。';
+  },
+  hungerStart(a){ return '飢え、'+a.sName+'の路地を徘徊す。パンは高く、人の心は荒む。'; },
+  hungerEnd(a){ return a.sName+'の飢え、和らげり。パンはまた正価にて手に入る。'; },
+  hungerDead(a){ return 'この季、'+a.sName+'より'+a.n+'人の亡骸運び出さる。ただ飢えのゆえなり。'; },
+  famineDeep(a){ return a.sName+'の飢饉、いよいよ深まる。'+(a.n>0 ? a.n+'人、飢えて死し、なお' : 'なお')+'街道に救いの色見えず。'; },
+  grainRelief(a){ return a.srcName+'より穀物の隊商来たり、飢えたる'+a.dstName+'を救う。'; },
+  firstRoute(a){ return '商人ら、今より'+a.aName+'と'+a.bName+'の間を往来す。荷は'+LBL.good(a.good)+'。'; },
+  firstSea(a){ return a.aName+'よりコグ船、'+a.bName+'へ向けて出帆す。船倉には'+LBL.good(a.good)+'満載——国、海へ乗り出す。'; },
+  richCaravan(a, v){
+    const good = LBL.good(a.good);
+    if(v === 0) return a.aName+'より'+good+'を積みし豪商の隊商、'+a.bName+'に至る。王庫、'+fmt(a.due)+'金マルクの税を取れり。';
+    if(v === 1) return a.bName+'の街道に騾馬の鈴鳴る。'+a.aName+'より'+good+'来たりて、関守ら笑みを浮かぶ。';
+    if(v === 2) return a.aName+'の馬方ら、'+good+'を'+a.bName+'に運び、日暮れまでに儲けの大方を飲み尽くせり。';
+    return good+'を重く積みし'+a.aName+'よりの隊商、夕暮れ、軋みつつ'+a.bName+'に入る。';
+  },
+  founding(a, v){
+    return v === 0
+      ? a.srcName+'よりの入植者ら、'+a.sName+'に最初の屋根を上げたり。王庫、この企てを認可し、150金マルクを授く。'
+      : a.srcName+'より一日がかりの道のり、'+a.sName+'にて新しき村、興る。土地の恵み、あらんことを。';
+  },
+  clearing(a, v){
+    return v === 0
+      ? a.sName+'の周りに斧の音響く。森は退きて、犂と牧に道を譲る。'
+      : a.sName+'に炭焼きの煙と伐られし樫——村、森を食む。';
+  },
+  abandon(a, v){
+    return v === 0
+      ? a.sName+'の端に空き屋根立つ。茅は朽ち、路地には草生う。'
+      : a.sName+'、縮む。外れの庭は烏に返さる。';
+  },
+  roadRecap(a){ return '書記ら、'+a.aName+'と'+a.bName+'の間の街道を今年最も賑わうと記す。'+a.n+'の隊商、通過せり。'; },
+  inn(a){ return '荷車の休む街道の傍らに、宿屋、屋根と名を得たり——人々これを'+a.sName+'と呼ぶ。'; },
+  growth(a, v){
+    return v === 0
+      ? a.sName+'の路地に新しき屋根立ち並ぶ。石工と屋根葺きら、忙し。'
+      : a.sName+'、栄ゆ。切りたての材木の香り、庭々に漂う。';
+  },
+  migration(a){ return '家族ら、'+a.aName+'より'+a.bName+'への道を取れり。より豊かな食卓を求めて。'; },
+  prosper(a){ return a.sName+'、繁栄す。市は朝の祈りより夕暮れまで賑わう。'; },
+  treasury(a){ return '王庫、'+fmt(a.n)+'金マルクを越えたり。書記ら、新しき墨を買う。'; },
+  flavor(a, v){
+    return ['森の奥にて狼の声す。羊飼いら、安き眠り得ず。',
+      '長雨、田畑に居座る。何の意味もなしと言う者もあり。',
+      '行商人、リボンと嘘とを売り歩く。いずれも商い、繁盛せり。',
+      '王都の老人、川が己が名を呼びしと誓う。人々、大いにこれを語る。',
+      '街道は乾き、荷馬車ら、今月は道中はかどれり。'][v];
+  },
+
+  reign(a){ return 'ここに'+a.monarch+'の治世、始まる。'; },
+  crownDied(a){ return a.monarch+'、'+a.age+'歳にして'+a.cause+'崩ず。国、息を呑む。'; },
+  died(a){ return a.name+(a.role ? '、'+a.role+'、' : '')+a.age+'歳にして'+a.cause+'死す。'; },
+  born(a){ return a.fatherName+'に子、'+a.kidGiven+'生まれたり。鐘、打ち鳴らさる。'; },
+  wed(a){ return a.aName+'と'+a.bName+'、婚を結ぶ。宴あり、酒は尽きるまで振る舞われたり。'; },
+  regency(a){ return '世継ぎ'+a.heirGiven+'、未だ幼し。'+a.regentName+'、摂政として治む。諸侯、これを注視す。'; },
+  crisis(){ return '王座、主なし——血を継ぐ者、一人も生き残らず。諸侯、空位の座を狙う。'; },
+  councilCrown(a){ return '他に道なしとして、諸侯会議、'+a.name+'に王冠を捧げたり。'; },
+  warDeclared(a){ return a.houses.join('と')+'、王家に対し旗を掲げたり——'+a.spark+'。ここに戦、起こる。'; },
+  battle(a, v){
+    return v === 0
+      ? a.site+'近く、戦端開く。'+a.win+'の旗、'+a.lose+'を破り、およそ'+a.cas+'人が戦野に遺されたり。'
+      : a.site+'にて、'+a.lose+'の軍勢、'+a.win+'に打ち破らる。烏ども、腹を満たせり。';
+  },
+  epithet(a){ return '戦場での働きにより、人々は今、彼を'+a.given+' '+LBL.epithet(a.epithetKey)+'と呼ぶ。'; },
+  cmdrFell(a){ return a.name+'、'+a.site+'近くの戦いにて斃る。'; },
+  siege(a){ return a.side+'の旗、'+a.sName+'を囲む。門は閉ざされ、井戸は数えらる。'; },
+  captured(a){ return a.sack
+    ? a.sName+'、'+a.side+'に落とされ、掠奪に委ねらる。三日の間、煙、立ち上りたり。'
+    : a.sName+'、'+a.side+'に降り、新しき旗を掲ぐ。'; },
+  peaceRebelWin(a){ return '戦、終わりぬ。旧き血統は覆され、'+a.monarch+'、武の理をもって王座に就く。'; },
+  peaceCrownWin(a){ return '叛乱、砕かる。'+a.house+'、席と名を剥奪され、その紋章は台帳より消さる。'; },
+  peaceExhaust(){ return '灰色の和平なり。双方血を流し尽くし、一歩も得ず。されど書記らはこれを勝利と呼ぶ。'; },
+  assassinated(a){ return '明け方、'+a.monarch+'、亡骸にて見出さる——闇に潜みし刃のわざなり。何人も捕らわれず、何人も疑わる。'; },
+  riot(a){ return a.sName+'にてパン一揆起こる。露店焼かれ、後に秩序、鞭にて取り戻さる。'; },
+  grudge(a){ return a.aName+'、'+a.bName+'に恨みを抱く。宴にて冷たき言葉、交わさる。'; },
+
+  charterRefused(){ return '新たな特許の願い、却下さる。国には邑すでに足れりと、地図を引く書記らは言う。'; },
+  charterUnfit(){ return '王庫の測量士ら、選ばれし地を歩み、特許に不向きと断じたり——険しすぎ、湿りすぎ、あるいは隣邑に近すぎるとて。書記は手数料を懐に収めたり。'; },
+  charterFounded(a){ return '特許と金子とをもって、'+a.sName+'、王の指し示せし地に興る。最初の冬こそ、この選びを裁くならん。'; },
+
+  houseRestored(a){ return a.house+'家、再び台帳に列せらる——その血、今や王冠を戴き、書記らはこれに応じ帳簿を改めたり。'; },
+  houseRaised(a){ return '王庫、'+a.house+'家を諸侯の列に上げ、'+a.seat+'の席を授けたり。'; },
+  cadetClaims(a){ return '久しく地方にありし'+a.house+'家の縁者、'+a.seat+'の空席を求めて参上す。'; },
+  grudgeInsult(a, v){
+    return [
+      '王庫の森番、密猟の廉にて'+a.house+'家の者二人を絞首せり。'+a.house+'家、これを忘れず。',
+      '宴にて王庫の勇者、'+a.house+'家の世継ぎを馬より落とし、笑いたり。その笑いこそ過ちなりき。',
+      a.house+'家の徴兵、王の街道普請に召さるるも、報酬は遂に支払われず。',
+      a.seat+'の境にて、夜のうちに境界石動かさる。双方これを否めど、双方これを動かせり。',
+      a.house+'家が古来のものと称する水車の権利、王庫の書記らによりて無効と裁かる。'
+    ][v];
+  },
+  succContested(){ return '請願者の訴状、市という市にて読み上げらる——王位継承、争わる。'; },
+
+  droughtBroken(){ return '干魃、破れたり。夜もすがら雨降り、人々は外に立ちて笑いぬ。'; },
+  droughtStart(){ return '干魃なり。井戸は涸れ、田畑は裂く。祭司ら忙しく、粉屋ら険しき顔をす。'; },
+  floodStart(){ return '川、堤を越えたり。褐色の水、川辺の路地に満ち、橋々軋む。'; },
+  fireStart(a){ return a.sName+'にて火事——'+LBL.fireCause(a.cause)+'——風、いずれの屋根を奪うか定む。'; },
+  fireOut(a){ return a.sName+'の火事、燃え尽きたり。'+a.lost+'の屋根、灰と化す。普請は良き日を待つ。'; },
+  plagueStart(a){ return a.sName+'に疫病起こる。'+LBL.plagueHow(a.how)+'。火葬の薪、焚かれ、門は見張らる。'; },
+  plagueEnd(a){ return a.sName+'の疫病、過ぎ去りぬ。'+fmt(a.dead)+'人、これに葬らる。鐘は今、安らう。'; },
+  quake(a){ return '大地、'+(a.nearName ? a.nearName+'の下にて' : '')+'揺れたり。壁は裂け、人々は祈りを思い出す。'; },
+
+  banditsRumor(){ return '深き森に主なき者ら屯すとの噂あり。荷馬車ら、今より連れ立ちて行く。'; },
+  ambush(a){ return a.srcName+'よりの'+LBL.good(a.good)+'を積みし隊商、森近くにて襲わる。馬方ら、血まみれにて軽き荷を伴い戻れり。'; },
+  banditKing(a){ return '森に今、王あり——人々は彼を'+a.given+' '+LBL.epithet(a.epithetKey)+'と呼び、密かに杯を挙ぐ。'; },
+  banditBounty(){ return '王庫、緑林の徒に賞金を懸け、これを取り立てんと兵を送れり。'; },
+  banditsCrushed(){ return '賞金、支払われたり。緑林の野営は焼かれ、その徒は散じ、あるいは絞首さる。'; },
+  banditsRepelled(){ return '王庫の兵、盗賊を追いて緑林に入る。出でし者は入りし数より少なかりき。'; },
+
+  comet(a, v){
+    const head = [
+      '彗星、天を渡りて冷たき火を曳く。',
+      '鬚を生やせし星、西の空に立ちて動かず。',
+      '新しき光、定星の間を這い、髪を曳きて進む。'
+    ][v];
+    return head + (a.doubled ? '賢者ら曰く、今年は運命の帳、二重に綴らるると。' : '後の世、これを万事の予兆と語る者あらん。');
+  },
+  eclipse(a, v){
+    return [
+      '真昼、太陽は喰われ、渋々返されたり。鶏は塒に帰り、賢者は口をつぐむ。',
+      '正午、影、太陽を横切る。百の鼓動の間、国中の鐘、声嗄れるまで鳴りたり。',
+      '太陽、黒を纏う。犂は畝半ばにて止まり、長らく秘めたる懺悔、三つ、なされたり。',
+      '昼は痣色の黄昏となる。天文家はこれを自然の理と呼べど、誰一人得心せず。',
+      '太陽、失せてまた戻りたり。蝋燭の値、一月の間下がらざりき。'
+    ][v];
+  },
+  redmoon(a, v){
+    return [
+      '月、傷のごとく赤く昇る。戸は早々に閉ざされ、祈りは二度捧げらる。',
+      '銅色の月、夜もすがら低く懸かる。犬どもは鳴き止まず、噂もまた止まざりき。',
+      '月、古き血の色にて昇る。産婆らは慌ただしく落ち着かぬ夜と語る。',
+      '赤き月、国の上に懸かる。誰も開かんとせぬ封書のごとく。'
+    ][v];
+  },
+  omen(a, v){
+    return [
+      a.sName+'近くにて双頭の仔牛生まれたり。一刻を生き、一世代の間、論じられん。',
+      a.sName+'にて、詩篇一つ分の間、蛙の雨降りたり。司祭は一月これを説き、蛙どもは何も語らず。',
+      a.sName+'近くにて、冠に似し痣持つ仔羊生まれたり。三度売られ、二度盗まれ、一度食わる。',
+      a.sName+'の蜂ら、教会の塔に群がりて動かず。教区役員はこれを信心と呼び、養蜂家は盗みと呼ぶ。',
+      a.sName+'の井戸、常は塩辛きに、甘き水を湧かせり。まず巡礼者、次に行商人、そして通行料の徴収人来たれり。'
+    ][v];
+  },
+  prophetRise(){ return '預言者、裸足にて声高く街道を行く。人は群がれど、穀物は集まらず。'; },
+  prophetCry(a, v){
+    return '預言者'+a.given+'、'+[
+      '蔵に破滅あれ',
+      '川はいつか古き川床を思い出さん',
+      '冠を戴く者どもに災いあれ',
+      '星々は人に何も借りなし'
+    ][v]+'と叫べり。';
+  },
+
+  dragonWakes(a){ return a.name+'、目覚めたり。高地の牧人ら、星を背に翼を見たれど、数える間もなく逃げ去りぬ。'; },
+  dragonRaid(a){ return a.name+'、'+a.tName+'に襲いかかり、王庫の黄金'+fmt(a.take)+'金マルクを奪い、代わりに火を残せり。'; },
+  dragonSlain(a){ return a.monarch+'、精鋭を率いて山へ登り、首級を携えて下りたり。宝——'+fmt(a.hoard)+'金マルク——は後より、十一頭の騾馬にて運ばる。'; },
+  dragonKillsMonarch(a){ return a.monarch+'、'+a.name+'に挑まんと山に登りしが、二度と下りず。竜は今も黄金の上に眠る。'; },
+  dragonTribute(a){ return '貢物、山に運ばる——'+fmt(a.trib)+'金マルク——国は五年の静かなる空を買い取れり。'; },
+  dragonNone(){ return '人々、山を目覚めさせんと登れど、見出だせしは石と風のみ。'; },
+  dragonEmpty(){ return '山は空なり。その主は死せり。黄金は、人々の言うところ、二度と見出されざりき。'; },
+
+  shrineRaised(a){ return a.near+'近く、道の分かれ目に旅の聖人を祀る祠、建てらる。荷馬車ら、銭を置きて運を持ち去る。'; },
+  windmillRaised(a){ return a.sName+'、丘に風車を建てたり。子供らはそれが巨人か否かで言い争う。'; },
+  abbeyFounded(a){ return a.nm+'、静かな田舎に興る。修道士ら、酒を醸し、蜂を飼い、道を整う。'; },
+  hermitSettles(a){ return a.near+'近くの古き森に隠者、住みつけり。旅人を祝福し、他の万事には声高に呪詛す。'; },
+  whiteHart(a){ return '夜明け、'+a.sName+'近くの森にて白鹿、見られたり。息を止めしごとく消え去る。人々これを祝福と見なす。'; },
+  fallenStar(a){ return a.near+'近くの野に、燃えつつ星、落ちたり。鍛冶屋はその鉄に金を払い、祭司はその沈黙に金を払う。'; },
+  whaleAshore(a){ return a.hbName+'近くに大鯨、打ち上げられたり。一季の油と肉、そしてより長くその匂い。'; },
+  wolfWinter(a){ return '狼の冬なり。徴税人のごとく大胆な狼の群れ、'+a.sName+'の門前にまで及ぶ。羊飼いら、武装して眠る。'; },
+  tourney(a){ return '王庫、'+a.cName+'にて大いなる馬上槍試合を催す。三日にわたる砕けし槍、折れし鎖骨二つ、そして語り継がるる大番狂わせ一つ。'; },
+
+  progressStart(a){ return a.monarch+'、巡幸に出づ。先には道が掃き清められ、後には不平が漏れる。'; },
+  progressEnd(){ return '巡幸、終わりぬ。王庫、財布は軽く、贈り物は重くして帰る。'; },
+  progressStop(a){ return a.monarch+'、'+a.tName+'に至る。町は身を擦り切れるほど清め、麦酒は夕べの祈りまでに尽きたり。'; },
+  midsummer(a){ return '夏至祭なり。'+a.capName+'の広場に篝火燃え、麦酒は王庫の奢りにて、朝までに三つの婚約、誓わる。'; },
+
+  actGold(){ return '王庫、問わぬが花なる恩寵により5,000金マルクを授かりたり。'; },
+  actBless(){ return '大司祭、盛大な儀式にて田畑を祝福す。香の代は王庫が支払えり。'; },
+  actRaze(a){ return a.sName+'の一棟、王命により取り壊さる。理由は示されず、十の噂を生みたり。'; }
+};
+
 function renderChron(e){
-  const fn = EN[e.key];
+  const dict = LANG === 'ja' ? JA : EN;
+  const fn = dict[e.key] || EN[e.key];
   return fn ? fn(e.args || {}, e.variant) : '';
 }
 function notable(id){ return id == null ? null : W.notables.find(n => n.id === id); }
