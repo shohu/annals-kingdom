@@ -28,6 +28,11 @@
   --gold:#c9a227; --rule:#b3a075;
   --serif:'IM Fell English','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;
 }
+/* no ja webfont is loaded — these are system fonts already present on the platforms
+   that carry them, so this is a font-stack swap, not an asset addition */
+html[lang="ja"]{
+  --serif:'Hiragino Mincho ProN','Yu Mincho','YuMincho','IM Fell English','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;
+}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:#141a2a;
   overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
@@ -413,6 +418,27 @@ body.aiming #app canvas{cursor:crosshair}
    ANNALS — Phase 1: The Land
    A living kingdom in a single file. Deterministic per seed.
    ======================================================================= */
+
+// ---------- -1. language ----------
+// #s=<seed>&lang=ja on the hash (the existing seed regex below stops at '&', so this
+// coexists with it safely) selects the UI language; the choice then persists via
+// localStorage so it doesn't have to be repeated on every visit. English is the default
+// and the only language the golden chronicle tests exercise — the chronicle body text
+// itself (T/EN templates) and proper names are untranslated for now (later PRs).
+function detectLang(){
+  const m = location.hash.match(/lang=([^&]+)/);
+  if(m){
+    const v = decodeURIComponent(m[1]);
+    if(v === 'ja' || v === 'en'){
+      try{ localStorage.setItem('annals-lang', v); }catch(_){}
+      return v;
+    }
+  }
+  try{ const saved = localStorage.getItem('annals-lang'); if(saved === 'ja' || saved === 'en') return saved; }catch(_){}
+  return 'en';
+}
+const LANG = detectLang();
+document.documentElement.lang = LANG;
 
 // ---------- 0. error surface ----------
 function fatal(msg){
@@ -1770,15 +1796,15 @@ function genHouses(){
 
 // ----- the full pipeline -----
 const GEN_STEPS = [
-  ['Shaping the bones of the earth…', genTerrain],
-  ['Carving river and shore…',        genHydrology],
-  ['Sowing meadow and marsh…',        genBiomes],
-  ['Choosing ground for hearth and hall…', genSettlements],
-  ['Laying the king’s roads…',   genRoads],
-  ['Drawing streets and squares…',    genTownPlans],
-  ['Raising keep, temple, and hovel…',genBuildings],
-  ['Seating the great houses…',       genHouses],
-  ['Planting the great woods…',       genFlora]
+  ['genTerrain', genTerrain],
+  ['genHydrology', genHydrology],
+  ['genBiomes', genBiomes],
+  ['genSettlements', genSettlements],
+  ['genRoads', genRoads],
+  ['genTownPlans', genTownPlans],
+  ['genBuildings', genBuildings],
+  ['genHouses', genHouses],
+  ['genFlora', genFlora]
 ];
 
 /* =======================================================================
@@ -2891,6 +2917,7 @@ function daysOfFood(s){ return (s.stores.grain + s.stores.fish) / (s.pop + 1e-6)
 // ---------- chronicle ----------
 function dateStr(day){
   const y = Math.floor(day/360)+1, ds = Math.floor((day%360)/90), dn = Math.floor(day%90)+1;
+  if(LANG === 'ja') return y+'年 '+SEASONS[ds]+' '+dn+'日';
   return ord(dn)+' of '+SEASONS[ds]+', Year '+y;
 }
 function chron(cls, msg, x, z, pri){
@@ -5843,7 +5870,9 @@ function initInput(){
 /* =======================================================================
    TIME, SKY & SEASONS
    ======================================================================= */
-const SEASONS = ['Spring','Summer','Autumn','Winter'];
+const SEASONS_EN = ['Spring','Summer','Autumn','Winter'];
+const SEASONS_JA = ['春','夏','秋','冬'];
+const SEASONS = LANG === 'ja' ? SEASONS_JA : SEASONS_EN;
 const GLYPHS = ['❀','☀','🍁','❅'];
 const SKYKEY = [
   [0.000, 0x0b1124, 0x1b2340, 0xbcc9f4, 0x11172b, 0x262f4e, 0x16161f, 0.21, 0.34],
@@ -6005,13 +6034,15 @@ function updateHUD(){
   const y = Math.floor(day/360)+1;
   const ds = Math.floor((day%360)/90);
   const dn = Math.floor(day%90)+1;
-  const str = GLYPHS[ds]+' '+ord(dn)+' of '+SEASONS[ds]+' · Year '+y;
+  const str = LANG === 'ja'
+    ? GLYPHS[ds]+' '+y+'年 '+SEASONS[ds]+' '+dn+'日'
+    : GLYPHS[ds]+' '+ord(dn)+' of '+SEASONS[ds]+' · Year '+y;
   if(str !== lastDateStr){
     document.getElementById('dateTxt').textContent = str;
     lastDateStr = str;
     if(W.realmPop !== undefined){
-      document.getElementById('treasTxt').innerHTML = '<b>'+fmt(Math.round(Math.max(0,W.treasury)))+'</b> gold';
-      document.getElementById('popTxt').innerHTML = '<b>'+fmt(Math.round(W.realmPop))+'</b> souls';
+      document.getElementById('treasTxt').innerHTML = '<b>'+fmt(Math.round(Math.max(0,W.treasury)))+'</b> '+t('gold');
+      document.getElementById('popTxt').innerHTML = '<b>'+fmt(Math.round(W.realmPop))+'</b> '+t('souls');
     }
     if(W.pol) updateWarStrip();
   }
@@ -6021,7 +6052,198 @@ function flash(msg){
   f.textContent = msg; f.style.opacity = 1;
   setTimeout(()=>{ f.style.opacity = 0; }, 1600);
 }
+/* ---------- UI chrome labels: buttons, tooltips, panels, loading, errors ----------
+   Chronicle body text (T/EN) and proper names are untranslated here — see chron() /
+   renderChron(). This is the surrounding chrome only. */
+const UI = {
+  en: {
+    hudTitle: 'The Annals', monarchTooltip: 'The reigning monarch',
+    speedPause: 'Pause (Space)', speed1: 'Watching pace — a day in 10 seconds', speed2: '1 day/sec',
+    speed3: '5 days/sec', speed4: '30 days/sec — a year in 12s', speed5: '120 days/sec — a reign in minutes',
+    warStripTooltip: 'Fly to the fighting', gold: 'gold', souls: 'souls',
+    tabRates: 'Rates', tabActs: 'Acts', tabHouses: 'Houses', tabWorld: 'World',
+    drawerFoldTooltip: 'Fold the ledger away', drawerHandleTooltip: 'Open the ledger', drawerHandleText: '⚖ Ledger',
+    rateHarvest: 'Harvest yield', rateBirth: 'Birth rate', rateMortality: 'Mortality', rateTrade: 'Trade volume',
+    rateTax: 'Tax rate', ratePlagueV: 'Plague virulence', ratePlagueL: 'Plague lethality',
+    rateDisaster: 'Disaster frequency', rateBandit: 'Bandit activity', rateAggression: 'House aggression',
+    rateFertility: 'Royal fertility', rateMyth: 'Myth', mythOff: 'Off', mythLow: 'Low', mythHigh: 'High',
+    ratesHint: 'The realm obeys these dials at once; the Chronicle remembers what you did.',
+    actPlague: 'Unleash plague ⌖', actFire: 'Start a great fire ⌖', actFlood: 'Flood the river',
+    actDrought: 'Declare a drought', actQuake: 'Earthquake ⌖', actDragon: 'Wake the dragon',
+    actBandits: 'Raise a bandit camp ⌖', actAssassinate: 'Assassinate the monarch',
+    actContest: 'Contest the succession', actMarriage: 'Arrange a royal marriage', actBless: 'Bless the harvest',
+    actComet: 'Send a comet', actFound: 'Found a village ⌖', actGold: 'Grant 5,000 gold',
+    actRaze: 'Raze building ⌖',
+    actsHint: '⌖ acts ask for a place — click the map. Acts are ink in the chronicle; they cannot be blotted out.',
+    worldSeed: 'Seed', worldReforge: 'Reforge', worldReforgeTooltip: 'Regenerate the realm from this seed',
+    worldCopyLink: 'Copy link', worldCopyLinkTooltip: 'Copy a link to this realm',
+    worldLabels: 'Labels', worldLabelsTooltip: 'Toggle place names (L)',
+    worldWatch: 'Watch', worldWatchTooltip: 'Watch mode (C) — the realm narrates itself',
+    worldDirectorOn: 'Director: on', worldDirectorOff: 'Director: off',
+    worldDirectorTooltip: 'The director takes the camera when you are idle (G)',
+    worldHideCourt: 'Hide the court', worldHideCourtTooltip: 'Hide the court (H) — tap the map edge to return',
+    worldFps: 'FPS', worldFpsTooltip: 'Show frame statistics (F)',
+    worldHintOverlay: 'Overlays live under the 🗺 button, top right.',
+    worldHintControls1: 'drag to orbit · wheel to zoom · right-drag to pan · double-click to travel · click to inspect',
+    worldHintControls2: 'by touch: one finger orbits · pinch zooms · two fingers pan · tap inspects · double-tap travels',
+    worldHintControls3: 'space pause · 1–5 speed · T territories · C watch · G director · H hide the court · L labels · F fps · Esc release',
+    worldHintControls4: 'the sun keeps its own slow time; the date is the realm’s',
+    chronTitle: '❧ The Chronicle', chronExport: 'Export', chronExportTooltip: 'Export the annals as text',
+    chronFoldTooltip: 'Fold the chronicle',
+    chipAll: 'All', chipCrown: 'Crown', chipWar: 'War', chipTrade: 'Trade', chipFates: 'Fates',
+    chronCharts: 'Charts', chronChartsTooltip: 'The realm, drawn in lines',
+    icoOverlayTooltip: 'Overlays — territories, trade, population…',
+    icoWatchTooltip: 'Watch mode — the realm narrates itself (C)',
+    icoDirectorTooltip: 'Director — takes the camera when you are idle (G)',
+    ovTitle: 'Overlays', ovNone: 'None', ovTerritory: 'Territories', ovTrade: 'Trade', ovPop: 'Population',
+    ovProsperity: 'Prosperity', ovPlague: 'Plague', ovUnrest: 'Unrest',
+    loadingTitle: 'The Annals', loadingSub: 'a history, written as it happens',
+    genTerrain: 'Shaping the bones of the earth…', genHydrology: 'Carving river and shore…',
+    genBiomes: 'Sowing meadow and marsh…', genSettlements: 'Choosing ground for hearth and hall…',
+    genRoads: 'Laying the king’s roads…', genTownPlans: 'Drawing streets and squares…',
+    genBuildings: 'Raising keep, temple, and hovel…', genHouses: 'Seating the great houses…',
+    genFlora: 'Planting the great woods…', genIlluminating: 'Illuminating the manuscript…',
+    errTitle: 'The chronicle is torn', errSub: 'Some fault has crept into the manuscript.', errRetry: 'Begin again',
+    flashCopied: 'copied ✓', flashChooseLocation: 'choose a place on the map (Esc cancels)',
+    flashExported: 'exported ✓', flashFoundRefused: 'the surveyors refuse the ground',
+    flashNothingToRaze: 'nothing to raze there',
+    chartEmpty: 'The annals are young. Give it a season or two.',
+    chartSouls: 'Souls', chartTreasury: 'Treasury', chartProsperity: 'Prosperity',
+    chartWar: '▮ war', chartPlague: '▮ plague'
+  },
+  ja: {
+    hudTitle: '年代記', monarchTooltip: '在位中の君主',
+    speedPause: '一時停止（Space）', speed1: '観察速度 — 1日が10秒', speed2: '1日/秒',
+    speed3: '5日/秒', speed4: '30日/秒 — 1年が12秒', speed5: '120日/秒 — 治世が数分',
+    warStripTooltip: '戦場へ飛ぶ', gold: 'ゴールド', souls: '民',
+    tabRates: '調整', tabActs: '施策', tabHouses: '諸侯', tabWorld: '世界',
+    drawerFoldTooltip: '台帳をたたむ', drawerHandleTooltip: '台帳を開く', drawerHandleText: '⚖ 台帳',
+    rateHarvest: '収穫高', rateBirth: '出生率', rateMortality: '死亡率', rateTrade: '交易量',
+    rateTax: '税率', ratePlagueV: '疫病の感染力', ratePlagueL: '疫病の致死率',
+    rateDisaster: '天災の頻度', rateBandit: '盗賊の活発さ', rateAggression: '諸侯の野心',
+    rateFertility: '王家の多産', rateMyth: '神秘', mythOff: 'なし', mythLow: '低', mythHigh: '高',
+    ratesHint: '調整は王国全体に即座に反映され、年代記はその行いを記憶する。',
+    actPlague: '疫病を放つ ⌖', actFire: '大火を起こす ⌖', actFlood: '河川を氾濫させる',
+    actDrought: '干魃を布告する', actQuake: '地震 ⌖', actDragon: '竜を起こす',
+    actBandits: '盗賊団を興す ⌖', actAssassinate: '君主を暗殺する',
+    actContest: '王位継承に異を唱える', actMarriage: '王家の婚姻を取り決める', actBless: '豊作を祝福する',
+    actComet: '彗星を送る', actFound: '村を興す ⌖', actGold: '5,000ゴールドを授ける',
+    actRaze: '建物を取り壊す ⌖',
+    actsHint: '⌖ 印の施策は場所の指定が要る — 地図をクリックせよ。施策は年代記に刻まれた墨であり、消し去ることはできない。',
+    worldSeed: '種', worldReforge: '再生成', worldReforgeTooltip: 'この種から王国を作り直す',
+    worldCopyLink: 'リンクをコピー', worldCopyLinkTooltip: 'この王国へのリンクをコピーする',
+    worldLabels: '地名', worldLabelsTooltip: '地名表示を切り替える（L）',
+    worldWatch: '観察', worldWatchTooltip: '観察モード（C）— 王国が自ら物語る',
+    worldDirectorOn: '演出：オン', worldDirectorOff: '演出：オフ',
+    worldDirectorTooltip: '操作していない間、演出がカメラを引き継ぐ（G）',
+    worldHideCourt: '宮廷を隠す', worldHideCourtTooltip: '宮廷を隠す（H）— 地図端をタップで復帰',
+    worldFps: 'FPS', worldFpsTooltip: 'フレーム統計を表示（F）',
+    worldHintOverlay: 'オーバーレイは右上の🗺ボタンから。',
+    worldHintControls1: 'ドラッグで周回・ホイールでズーム・右ドラッグでパン・ダブルクリックで移動・クリックで詳細表示',
+    worldHintControls2: 'タッチ操作: 1本指で周回・ピンチでズーム・2本指でパン・タップで詳細表示・ダブルタップで移動',
+    worldHintControls3: 'スペースで一時停止・1〜5で速度・Tで領土・Cで観察・Gで演出・Hで宮廷を隠す・Lで地名・Fでfps・Escで解除',
+    worldHintControls4: '太陽はゆるやかな独自の時を刻み、暦は王国のもの',
+    chronTitle: '❧ 年代記', chronExport: '書き出し', chronExportTooltip: '年代記をテキストで書き出す',
+    chronFoldTooltip: '年代記をたたむ',
+    chipAll: 'すべて', chipCrown: '王家', chipWar: '戦争', chipTrade: '交易', chipFates: '天変地異',
+    chronCharts: '図表', chronChartsTooltip: '王国の推移を線で見る',
+    icoOverlayTooltip: 'オーバーレイ — 領土・交易・人口…',
+    icoWatchTooltip: '観察モード — 王国が自ら物語る（C）',
+    icoDirectorTooltip: '演出 — 操作していない間カメラを引き継ぐ（G）',
+    ovTitle: 'オーバーレイ', ovNone: 'なし', ovTerritory: '領土', ovTrade: '交易', ovPop: '人口',
+    ovProsperity: '繁栄', ovPlague: '疫病', ovUnrest: '不穏',
+    loadingTitle: '年代記', loadingSub: '刻まれてゆく歴史',
+    genTerrain: '大地の骨格を象る…', genHydrology: '河川と海岸を刻む…',
+    genBiomes: '草原と湿地を蒔く…', genSettlements: '炉と広間の地を選ぶ…',
+    genRoads: '王の道を敷く…', genTownPlans: '街路と広場を描く…',
+    genBuildings: '館・神殿・掘立小屋を建てる…', genHouses: '大諸侯を座に据える…',
+    genFlora: '大いなる森を植える…', genIlluminating: '写本に彩色を施す…',
+    errTitle: '年代記が破れている', errSub: '写本に何らかの不具合が生じた。', errRetry: 'やり直す',
+    flashCopied: 'コピーしました ✓', flashChooseLocation: '地図上で場所を選んでください（Escで取消）',
+    flashExported: '書き出しました ✓', flashFoundRefused: '測量士がこの土地を拒んだ',
+    flashNothingToRaze: 'ここには壊すものがない',
+    chartEmpty: '年代記はまだ若い。もう一季か二季、お待ちを。',
+    chartSouls: '人口', chartTreasury: '国庫', chartProsperity: '繁栄',
+    chartWar: '▮ 戦争', chartPlague: '▮ 疫病'
+  }
+};
+function t(key){ return (UI[LANG] && UI[LANG][key]) || UI.en[key] || key; }
+function applyLang(){
+  const byId = (id, text) => { const el = document.getElementById(id); if(el) el.textContent = text; };
+  const setTitle = (sel, text) => { const el = document.querySelector(sel); if(el) el.title = text; };
+  byId('titleTxt', t('hudTitle'));
+  setTitle('#monTxt', t('monarchTooltip'));
+  setTitle('#speeds button[data-s="0"]', t('speedPause'));
+  setTitle('#speeds button[data-s="1"]', t('speed1'));
+  setTitle('#speeds button[data-s="2"]', t('speed2'));
+  setTitle('#speeds button[data-s="3"]', t('speed3'));
+  setTitle('#speeds button[data-s="4"]', t('speed4'));
+  setTitle('#speeds button[data-s="5"]', t('speed5'));
+  setTitle('#warStrip', t('warStripTooltip'));
+  const tabBtn = (t2, text) => { const el = document.querySelector('button[data-t="'+t2+'"]'); if(el) el.textContent = text; };
+  tabBtn('rates', t('tabRates')); tabBtn('acts', t('tabActs')); tabBtn('houses', t('tabHouses')); tabBtn('world', t('tabWorld'));
+  setTitle('#drawerFold', t('drawerFoldTooltip'));
+  setTitle('#drawerHandle', t('drawerHandleTooltip'));
+  byId('drawerHandle', t('drawerHandleText'));
+  const rateLabel = (r, text) => { const el = document.querySelector('input[data-r="'+r+'"]'); if(el) el.previousElementSibling.firstChild.textContent = text+' '; };
+  rateLabel('harvest', t('rateHarvest')); rateLabel('birth', t('rateBirth')); rateLabel('mortality', t('rateMortality'));
+  rateLabel('trade', t('rateTrade')); rateLabel('tax', t('rateTax')); rateLabel('plagueV', t('ratePlagueV'));
+  rateLabel('plagueL', t('ratePlagueL')); rateLabel('disaster', t('rateDisaster')); rateLabel('bandit', t('rateBandit'));
+  rateLabel('aggression', t('rateAggression')); rateLabel('fertility', t('rateFertility'));
+  const mythrow = document.querySelector('.mythrow');
+  if(mythrow){
+    mythrow.querySelector('label').textContent = t('rateMyth');
+    const btns = mythrow.querySelectorAll('button');
+    if(btns[0]) btns[0].textContent = t('mythOff');
+    if(btns[1]) btns[1].textContent = t('mythLow');
+    if(btns[2]) btns[2].textContent = t('mythHigh');
+  }
+  const rateHints = document.querySelectorAll('#tab-rates .dhint');
+  if(rateHints[0]) rateHints[0].textContent = t('ratesHint');
+  const actBtn = (a, text) => { const el = document.querySelector('button[data-act="'+a+'"]'); if(el) el.textContent = text; };
+  actBtn('plague', t('actPlague')); actBtn('fire', t('actFire')); actBtn('flood', t('actFlood'));
+  actBtn('drought', t('actDrought')); actBtn('quake', t('actQuake')); actBtn('dragon', t('actDragon'));
+  actBtn('bandits', t('actBandits')); actBtn('assassinate', t('actAssassinate')); actBtn('contest', t('actContest'));
+  actBtn('marriage', t('actMarriage')); actBtn('bless', t('actBless')); actBtn('comet', t('actComet'));
+  actBtn('found', t('actFound')); actBtn('gold', t('actGold')); actBtn('raze', t('actRaze'));
+  const actHints = document.querySelectorAll('#tab-acts .dhint');
+  if(actHints[0]) actHints[0].textContent = t('actsHint');
+  const worldLabel = document.querySelector('#tab-world label');
+  if(worldLabel) worldLabel.textContent = t('worldSeed');
+  byId('btnReforge', t('worldReforge')); setTitle('#btnReforge', t('worldReforgeTooltip'));
+  byId('btnLink', t('worldCopyLink')); setTitle('#btnLink', t('worldCopyLinkTooltip'));
+  byId('btnLabels', t('worldLabels')); setTitle('#btnLabels', t('worldLabelsTooltip'));
+  byId('btnWatch', t('worldWatch')); setTitle('#btnWatch', t('worldWatchTooltip'));
+  byId('btnDirector', directorOn ? t('worldDirectorOn') : t('worldDirectorOff'));
+  setTitle('#btnDirector', t('worldDirectorTooltip'));
+  byId('btnHideUI', t('worldHideCourt')); setTitle('#btnHideUI', t('worldHideCourtTooltip'));
+  byId('btnStats', t('worldFps')); setTitle('#btnStats', t('worldFpsTooltip'));
+  const worldHints = document.querySelectorAll('#tab-world .dhint');
+  if(worldHints[0]) worldHints[0].textContent = t('worldHintOverlay');
+  if(worldHints[1]) worldHints[1].innerHTML = t('worldHintControls1')+'<br>\n    '+t('worldHintControls2')+'<br>\n    '+t('worldHintControls3')+'<br>\n    '+t('worldHintControls4');
+  const chronTitleEl = document.querySelector('#chronHead .ct'); if(chronTitleEl) chronTitleEl.textContent = t('chronTitle');
+  byId('btnExport', t('chronExport')); setTitle('#btnExport', t('chronExportTooltip'));
+  setTitle('#chronToggle', t('chronFoldTooltip'));
+  const chipBtn = (f, text) => { const el = document.querySelector('button[data-f="'+f+'"]'); if(el) el.textContent = text; };
+  chipBtn('', t('chipAll')); chipBtn('crown', t('chipCrown')); chipBtn('war', t('chipWar'));
+  chipBtn('trade', t('chipTrade')); chipBtn('fates', t('chipFates'));
+  byId('btnCharts', t('chronCharts')); setTitle('#btnCharts', t('chronChartsTooltip'));
+  setTitle('#icoOverlay', t('icoOverlayTooltip')); setTitle('#icoWatch', t('icoWatchTooltip'));
+  setTitle('#icoDirector', t('icoDirectorTooltip'));
+  const ovTitleEl = document.querySelector('.ovTitle'); if(ovTitleEl) ovTitleEl.textContent = t('ovTitle');
+  const ovBtn = (o, text) => { const el = document.querySelector('button[data-ov="'+o+'"]'); if(el) el.textContent = text; };
+  ovBtn('', t('ovNone')); ovBtn('territory', t('ovTerritory')); ovBtn('trade', t('ovTrade'));
+  ovBtn('pop', t('ovPop')); ovBtn('prosperity', t('ovProsperity')); ovBtn('plague', t('ovPlague'));
+  ovBtn('unrest', t('ovUnrest'));
+  const loadTitle = document.getElementById('loadTitle');
+  if(loadTitle){ loadTitle.innerHTML = '<span class="orn">✥</span>'+t('loadingTitle')+'<span class="orn">✥</span>'; }
+  const loadSub = document.querySelector('#loading .sub'); if(loadSub) loadSub.textContent = t('loadingSub');
+  const errH2 = document.querySelector('#errbox h2'); if(errH2) errH2.textContent = t('errTitle');
+  const errSub = document.querySelector('#errbox .frame > div'); if(errSub) errSub.textContent = t('errSub');
+  const errBtn = document.querySelector('#errbox button'); if(errBtn) errBtn.textContent = t('errRetry');
+}
 function initUI(){
+  applyLang();
   document.querySelectorAll('#speeds button').forEach(b => {
     b.addEventListener('click', ()=> setSpeed(+b.dataset.s));
   });
@@ -6032,7 +6254,7 @@ function initUI(){
   });
   document.getElementById('btnLink').addEventListener('click', async ()=>{
     const url = location.href.split('#')[0] + '#s=' + encodeURIComponent(W.seed);
-    try { await navigator.clipboard.writeText(url); flash('copied ✓'); }
+    try { await navigator.clipboard.writeText(url); flash(t('flashCopied')); }
     catch(e){ window.prompt('Copy this link:', url); }
   });
   document.getElementById('btnLabels').addEventListener('click', ()=>{ labelsOn = !labelsOn; });
@@ -6100,7 +6322,7 @@ function initUI(){
       if(AIM_ACTS.indexOf(act) >= 0){
         W.pendingAct = act;
         document.body.classList.add('aiming');
-        flash('choose a place on the map (Esc cancels)');
+        flash(t('flashChooseLocation'));
       } else runAct(act);
     });
   });
@@ -6146,7 +6368,7 @@ function exportChronicle(){
   a.download = 'annals-of-' + W.realmName.toLowerCase() + '.txt';
   a.click();
   setTimeout(()=> URL.revokeObjectURL(a.href), 5000);
-  flash('exported ✓');
+  flash(t('flashExported'));
 }
 
 // ---------- inspector ----------
@@ -6432,16 +6654,16 @@ function drawGraphs(){
   W._graphDay = W.dayTicked;
   if(S2.length < 4){
     g.fillStyle = '#6b5c49'; g.font = 'italic 13px Georgia';
-    g.fillText('The annals are young. Give it a season or two.', 10, 40);
+    g.fillText(t('chartEmpty'), 10, 40);
     return;
   }
   const x0 = 40, x1 = w - 10;
   const d0 = S2[0].d, d1 = S2[S2.length-1].d;
   const X = d => x0 + (d - d0)/(d1 - d0 + 1)*(x1 - x0);
   const plots = [
-    {t: 'Souls', get: p => p.pop, col: '#2b2119', fmt: v => fmt(Math.round(v))},
-    {t: 'Treasury', get: p => p.gold, col: '#8a6d1c', fmt: v => fmt(Math.round(v))},
-    {t: 'Prosperity', get: p => p.pros, col: '#3f6633', fmt: v => v.toFixed(2), fix: [0, 1]}
+    {t: t('chartSouls'), get: p => p.pop, col: '#2b2119', fmt: v => fmt(Math.round(v))},
+    {t: t('chartTreasury'), get: p => p.gold, col: '#8a6d1c', fmt: v => fmt(Math.round(v))},
+    {t: t('chartProsperity'), get: p => p.pros, col: '#3f6633', fmt: v => v.toFixed(2), fix: [0, 1]}
   ];
   const ph = 140, gap = 8;
   plots.forEach((pl, pi) => {
@@ -6476,7 +6698,7 @@ function drawGraphs(){
       g.strokeStyle = 'rgba(43,33,25,0.10)';
       g.beginPath(); g.moveTo(xx, ty + 10); g.lineTo(xx, by); g.stroke();
       g.fillStyle = '#6b5c49';
-      g.fillText('Y' + y2, xx, by + 11);
+      g.fillText(LANG === 'ja' ? (y2 + '年') : ('Y' + y2), xx, by + 11);
     }
     // the line itself
     g.strokeStyle = pl.col; g.lineWidth = 1.6;
@@ -6494,8 +6716,8 @@ function drawGraphs(){
     g.textAlign = 'left';
   });
   g.font = 'italic 10px Georgia';
-  g.fillStyle = 'rgba(139,26,26,0.75)'; g.fillText('▮ war', x0, h - 6);
-  g.fillStyle = 'rgba(74,42,92,0.75)'; g.fillText('▮ plague', x0 + 38, h - 6);
+  g.fillStyle = 'rgba(139,26,26,0.75)'; g.fillText(t('chartWar'), x0, h - 6);
+  g.fillStyle = 'rgba(74,42,92,0.75)'; g.fillText(t('chartPlague'), x0 + 38, h - 6);
 }
 function refreshGraphs(){
   const box = document.getElementById('graphsBox');
@@ -6509,7 +6731,7 @@ let watchMode = false, directorOn = true;
 function setDirector(on){
   directorOn = on;
   const b = document.getElementById('btnDirector');
-  if(b) b.textContent = 'Director: ' + (on ? 'on' : 'off');
+  if(b) b.textContent = on ? t('worldDirectorOn') : t('worldDirectorOff');
   const ico = document.getElementById('icoDirector');
   if(ico) ico.classList.toggle('on', on);
   if(!on && !watchMode && DIR.shot){ DIR.shot = null; hideBeatCard(); }
@@ -6635,7 +6857,7 @@ function execActAt(name, p){
   }
   else if(name === 'quake') earthquake(day, p.x, p.z);
   else if(name === 'bandits') spawnBanditCamp(day, p);
-  else if(name === 'found'){ if(!foundVillage(day, {x: p.x, z: p.z, act: true})) flash('the surveyors refuse the ground'); }
+  else if(name === 'found'){ if(!foundVillage(day, {x: p.x, z: p.z, act: true})) flash(t('flashFoundRefused')); }
   else if(name === 'raze'){
     let bs = null, bb = null, bd = 16;
     W.settlements.forEach(s => s.buildings.forEach(b => { const d = dist2d(p.x,p.z,b.x,b.z); if(d < bd){ bd = d; bb = b; bs = s; } }));
@@ -6644,7 +6866,7 @@ function execActAt(name, p){
       bs.ruins.push({x: bb.x, z: bb.z, ry: bb.ry, day});
       W.rebuildQueue.add(bs);
       chron('fate', {key:'actRaze', args:{sName: bs.name}}, bb.x, bb.z, 4);
-    } else flash('nothing to raze there');
+    } else flash(t('flashNothingToRaze'));
   }
 }
 const ROMAN = ['','','II','III','IV','V','VI','VII','VIII','IX','X'];
@@ -6811,12 +7033,12 @@ async function forgeWorld(seed){
       labels: [], chunks: [], wheelMeshes: [], mills: [], towers: [], rivers: [], lakes: [], bridges: [], roads: []
     };
     W.noise = makePerlin(W.rng.gen);
-    for(const [label, fn] of GEN_STEPS){
-      addStep(label);
+    for(const [labelKey, fn] of GEN_STEPS){
+      addStep(t(labelKey));
       await raf2();
       fn();
     }
-    addStep('Illuminating the manuscript…');
+    addStep(t('genIlluminating'));
     await raf2();
     scene = new THREE.Scene();
     scene.fog = new THREE.Fog(0xd2d3bb, 900, 6800);
