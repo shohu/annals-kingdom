@@ -1742,10 +1742,10 @@ const NAMES_F_KANA = ['アデラ','ブリュンヒルド','キャトリン','デ
 const GIVEN_KANA = {};
 NAMES_M.forEach((n,i) => GIVEN_KANA[n] = NAMES_M_KANA[i]);
 NAMES_F.forEach((n,i) => GIVEN_KANA[n] = NAMES_F_KANA[i]);
-// dragon name pool: not in kana-tables.md's audited token pools (flagged to team-lead,
-// reply pending as of this commit) — draft transliteration, marked for review.
+// dragon name pool: not in kana-tables.md's original audit; confirmed by team-lead and
+// appended to kana-tables.md as its own "竜名（index.html:3051）" section.
 const DRAGON_NAMES = ['Vharagor','Cindermaw','Aszhurax','Old Ember','Gorthrax','Umbryss'];
-const DRAGON_NAMES_KANA = ['ヴァラゴル','シンダーマウ','アズラックス','オールド・エンバー','ゴースラックス','アンブリス'];
+const DRAGON_NAMES_KANA = ['ヴァラゴール','シンダーモー','アズラックス','オールドエンバー','ゴルスラックス','アンブリス'];
 const TRAITS = ['bold','craven','just','cruel','shrewd','dull','pious','cynical','fertile','sickly','comely','stern','gentle','greedy','temperate','quarrelsome'];
 const CHARGES = ['stag','tower','wave','oak','wolf','comet','key','sun','moon','star','cross','chevron','ring','fish','axe','rose'];
 const SIGIL_PAIRS = [['#8c2f2f','#e8dcc0'],['#2f4d8c','#e8dcc0'],['#2f6b3a','#e8dcc0'],['#7a5c9e','#e8dcc0'],['#1f2a38','#c9a227'],['#9e6b1f','#1f2a38'],['#e8dcc0','#8c2f2f'],['#4a7a8c','#f0e6cf']];
@@ -3159,8 +3159,6 @@ function initEconomy(){
     if(W.rates[k] === undefined) W.rates[k] = 1;
   });
   const dR = W.rng.hist;
-  // DRAGON_NAMES_KANA: not in kana-tables.md's audited token pools (flagged to team-lead,
-  // reply pending) — draft transliteration, marked for review.
   const dIdx = Math.floor(dR()*DRAGON_NAMES.length);
   W.dragon = { name: DRAGON_NAMES[dIdx], kana: DRAGON_NAMES_KANA[dIdx],
     state: 'sleeping', sleepUntil: 900, hoard: 2500, dead: false,
