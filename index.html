@@ -1693,7 +1693,7 @@ function makeNotable(o){
     sex, age: o.age !== undefined ? o.age : rr(R,20,50),
     traits: o.traits || [pick(R,TRAITS), pick(R,TRAITS)],
     spouse: o.spouse || null, parent: o.parent || null,
-    role: o.role || '', alive: true, epithet: ''
+    role: o.role || '', alive: true, epithetKey: null
   };
   if(n.traits[0] === n.traits[1]) n.traits[1] = pick(R,TRAITS);
   W.notables.push(n);
@@ -1707,7 +1707,7 @@ function houseName(hi){
 function nName(n){
   const h = n.house;
   const suffix = h === -1 ? '' : (h >= 0 ? ' ' + W.houses[h].name : '');
-  return n.given + suffix + (n.epithet ? ' ' + n.epithet : '');
+  return n.given + suffix + (n.epithetKey ? ' ' + LBL.epithet(n.epithetKey) : '');
 }
 function monarchTitle(n){
   const cnt = W.nameCounts[n.given] || 1;
@@ -3485,8 +3485,8 @@ function tryGrowBuildings(s, n){
 /* ---------- politics: the crown, the houses, and their wars ---------- */
 Object.assign(T, {
   reign(n){ return {key:'reign', args:{monarch: monarchTitle(n)}}; },
-  crownDied(n, cause){ return {key:'crownDied', args:{monarch: monarchTitle(n), cause, age: Math.floor(n.age)}}; },
-  died(n, cause){ return {key:'died', args:{name: nName(n), role: n.role || null, cause, age: Math.floor(n.age)}}; },
+  crownDied(n, cause){ return {key:'crownDied', args:{monarch: monarchTitle(n), cause: LBL.cause(cause), age: Math.floor(n.age)}}; },
+  died(n, cause){ return {key:'died', args:{name: nName(n), role: LBL.role(n.role) || null, cause: LBL.cause(cause), age: Math.floor(n.age)}}; },
   born(kid, father){ return {key:'born', args:{kidGiven: kid.given, fatherName: nName(father)}}; },
   wed(a, b){ return {key:'wed', args:{aName: nName(a), bName: nName(b)}}; },
   regency(heir, regent){ return {key:'regency', args:{heirGiven: heir.given, regentName: nName(regent)}}; },
@@ -3497,7 +3497,7 @@ Object.assign(T, {
     const variant = pick(W.rng.hist,[0,1]);
     return {key:'battle', variant, args:{win, lose, site, cas}};
   },
-  epithet(n){ return {key:'epithet', args:{given: n.given, epithet: n.epithet}}; },
+  epithet(n){ return {key:'epithet', args:{given: n.given, epithetKey: n.epithetKey}}; },
   cmdrFell(n, site){ return {key:'cmdrFell', args:{name: nName(n), site}}; },
   siege(s, side){ return {key:'siege', args:{sName: s.name, side}}; },
   captured(s, side, sack){ return {key:'captured', args:{sName: s.name, side, sack}}; },
@@ -3508,6 +3508,67 @@ Object.assign(T, {
   riot(s){ return {key:'riot', args:{sName: s.name}}; },
   grudge(a, b){ return {key:'grudge', args:{aName: houseName(a), bName: houseName(b)}}; }
 });
+
+/* ---------- LBL: display labels for enum-ish internal values ----------
+   Internal storage/comparisons (n.role, s.kind, a.kind, n.traits[i], W.dragon.state,
+   lm.kind, ...) are untouched — these tables and LBL only govern what gets shown.
+   For English every entry is currently an identity mapping; a later pass can
+   change these values (or LBL's language switch) without touching sim code. */
+const ROLE_EN = {
+  monarch: 'monarch', consort: 'consort', head: 'head',
+  'High Priest': 'High Priest', 'Master of Coin': 'Master of Coin', 'Court Chronicler': 'Court Chronicler',
+  'Bandit King': 'Bandit King', 'Prophet': 'Prophet'
+};
+const TRAIT_EN = {
+  bold:'bold', craven:'craven', just:'just', cruel:'cruel', shrewd:'shrewd', dull:'dull',
+  pious:'pious', cynical:'cynical', fertile:'fertile', sickly:'sickly', comely:'comely',
+  stern:'stern', gentle:'gentle', greedy:'greedy', temperate:'temperate', quarrelsome:'quarrelsome'
+};
+const SETTLEMENT_KIND_EN = { capital: 'capital', town: 'town', village: 'village' };
+const AGENT_KIND_EN = { cog: 'Cog', caravan: 'Mule train' };
+const AGENT_KIND_DESC_EN = { cog: 'coastal trader', caravan: 'road trader' };
+const LANDMARK_KIND_EN = { shrine:'wayside piety', windmill:'industry', monastery:'cloistered', hermitage:'solitude', starstone:'fallen from heaven' };
+const DRAGON_MOOD_EN = { raiding: 'incendiary' };
+// battle-honor pool keeps the same 7-entry pick() (line ~462: pick draws only depend on
+// array length) — the pick now returns a slug instead of baked English.
+const EPITHET_EN = {
+  ironhand: 'the Ironhand', unbowed: 'the Unbowed', swift: 'the Swift', grim: 'the Grim',
+  lionheart: 'the Lionheart', farsighted: 'the Farsighted', bold: 'the Bold',
+  greenwood: 'of the Greenwood', dragonslayer: 'the Dragonslayer'
+};
+const FIRE_CAUSE_EN = {
+  lightning: 'a lightning-strike', earthquake: 'the earthquake',
+  dragonfire: 'dragonfire', unnatural: 'no honest cause that any could name'
+};
+const PLAGUE_HOW_EN = {
+  caravans: 'It came in with the caravans', rats: 'It began with the rats in the grain',
+  unnatural: 'It came, men whisper, by no natural road'
+};
+// killNotable's death cause: a small nested {key, variant, args} message, same shape
+// as a chron entry, rendered eagerly into T.died/T.crownDied's args (see LBL.cause).
+const CAUSE_EN = {
+  battle(a){ return 'in battle near ' + a.site; },
+  natural(a, v){ return ['of a fever','of the flux','quietly, in sleep','of a fall from horseback','of a winter chill'][v]; },
+  childbed(){ return 'in childbed'; },
+  rope(){ return 'at a rope’s end'; },
+  dragonfire(){ return 'in dragonfire on the mountain'; }
+};
+const LBL = {
+  good(g){ return G_NAME[g] || g; },
+  arch(t){ return ARCH_NAMES[t]; },
+  tierAdj(t){ return TIER_ADJ[t]; },
+  role(r){ return r ? (ROLE_EN[r] || r) : r; },
+  trait(t){ return TRAIT_EN[t] || t; },
+  kind(k){ return SETTLEMENT_KIND_EN[k] || k; },
+  agentKind(k){ return AGENT_KIND_EN[k] || k; },
+  agentKindDesc(k){ return AGENT_KIND_DESC_EN[k] || k; },
+  landmarkKind(k){ return LANDMARK_KIND_EN[k] || k; },
+  dragonMood(state){ return DRAGON_MOOD_EN[state] || 'proprietary'; },
+  epithet(k){ return k ? (EPITHET_EN[k] || k) : k; },
+  fireCause(k){ return FIRE_CAUSE_EN[k] || k; },
+  plagueHow(k){ return PLAGUE_HOW_EN[k] || k; },
+  cause(c){ if(!c) return ''; const fn = CAUSE_EN[c.key]; return fn ? fn(c.args||{}, c.variant) : ''; }
+};
 
 /* ---------- EN chronicle renderer: key/variant/args -> display string ---------- */
 const EN = {
@@ -3529,10 +3590,10 @@ const EN = {
   hungerDead(a){ return a.n+' souls were carried out of '+a.sName+' this season, dead of plain want.'; },
   famineDeep(a){ return 'The famine in '+a.sName+' deepens; '+(a.n>0 ? a.n+' dead of want and' : 'there is')+' no relief yet upon the roads.'; },
   grainRelief(a){ return 'A caravan of grain from '+a.srcName+' brought relief to hungry '+a.dstName+'.'; },
-  firstRoute(a){ return 'Merchants now ply the road between '+a.aName+' and '+a.bName+', laden with '+G_NAME[a.good]+'.'; },
-  firstSea(a){ return 'A cog put out from '+a.aName+' for '+a.bName+', her hold full of '+G_NAME[a.good]+' — the realm takes to the sea.'; },
+  firstRoute(a){ return 'Merchants now ply the road between '+a.aName+' and '+a.bName+', laden with '+LBL.good(a.good)+'.'; },
+  firstSea(a){ return 'A cog put out from '+a.aName+' for '+a.bName+', her hold full of '+LBL.good(a.good)+' — the realm takes to the sea.'; },
   richCaravan(a, v){
-    const good = G_NAME[a.good];
+    const good = LBL.good(a.good);
     if(v === 0) return 'A rich caravan of '+good+' came to '+a.bName+' from '+a.aName+'; the crown took its due of '+fmt(a.due)+' marks.';
     if(v === 1) return 'Mule bells on the '+a.bName+' road: '+good+' out of '+a.aName+', and the tollmen smiling.';
     if(v === 2) return 'The drovers of '+a.aName+' brought '+good+' to '+a.bName+' and drank most of the profit by nightfall.';
@@ -3585,7 +3646,7 @@ const EN = {
       ? 'Battle was joined near ' + a.site + ': the banners of ' + a.win + ' broke ' + a.lose + ', and some ' + a.cas + ' men were left on the field.'
       : 'At ' + a.site + ' the host of ' + a.lose + ' was thrown back by ' + a.win + '; the crows were well fed.';
   },
-  epithet(a){ return 'For his conduct in the field, men now name him ' + a.given + ' ' + a.epithet + '.'; },
+  epithet(a){ return 'For his conduct in the field, men now name him ' + a.given + ' ' + LBL.epithet(a.epithetKey) + '.'; },
   cmdrFell(a){ return a.name + ' fell in the fighting near ' + a.site + '.'; },
   siege(a){ return 'The banners of ' + a.side + ' sit before ' + a.sName + '; the gates are barred and the wells are counted.'; },
   captured(a){ return a.sack
@@ -3619,15 +3680,15 @@ const EN = {
   droughtBroken(){ return 'The drought has broken; rain fell all night, and men stood out in it laughing.'; },
   droughtStart(){ return 'Drought. The wells sink and the fields crack; the priests are busy and the millers grim.'; },
   floodStart(){ return 'The river has burst its banks; brown water stands in the riverside lanes and the bridges groan.'; },
-  fireStart(a){ return 'Fire in '+a.sName+' — '+a.cause+' — and the wind deciding whose roofs go with it.'; },
+  fireStart(a){ return 'Fire in '+a.sName+' — '+LBL.fireCause(a.cause)+' — and the wind deciding whose roofs go with it.'; },
   fireOut(a){ return 'The fire in '+a.sName+' has burnt out; '+a.lost+' roofs are ash. Rebuilding waits on better days.'; },
-  plagueStart(a){ return 'Plague in '+a.sName+'. '+a.how+'; the pyres are lit and the gates are watched.'; },
+  plagueStart(a){ return 'Plague in '+a.sName+'. '+LBL.plagueHow(a.how)+'; the pyres are lit and the gates are watched.'; },
   plagueEnd(a){ return 'The pestilence in '+a.sName+' has passed; '+fmt(a.dead)+' were buried in it. The bells may rest.'; },
   quake(a){ return 'The earth shook'+(a.nearName ? ' beneath '+a.nearName : '')+'; walls cracked, and men remembered their prayers.'; },
 
   banditsRumor(){ return 'There is talk of masterless men camped in the deep woods; carters now travel in company.'; },
-  ambush(a){ return 'A caravan of '+G_NAME[a.good]+' out of '+a.srcName+' was set upon near the woods; the drovers came in bloodied and light.'; },
-  banditKing(a){ return 'The woods have a king now — men name him '+a.given+' '+a.epithet+', and toast him quietly.'; },
+  ambush(a){ return 'A caravan of '+LBL.good(a.good)+' out of '+a.srcName+' was set upon near the woods; the drovers came in bloodied and light.'; },
+  banditKing(a){ return 'The woods have a king now — men name him '+a.given+' '+LBL.epithet(a.epithetKey)+', and toast him quietly.'; },
   banditBounty(){ return 'The crown has posted a bounty on the greenwood men, and sent soldiers to collect it.'; },
   banditsCrushed(){ return 'The bounty was paid: the camp in the greenwood was burned, its men scattered or hanged.'; },
   banditsRepelled(){ return 'The crown’s men went into the greenwood after the bandits, and fewer came out.'; },
@@ -4368,12 +4429,12 @@ function resolveBattle(a, b, day){
   const lc = notable(lose.commander);
   if(lc && chance(R, 0.12)){
     chron('war', T.cmdrFell(lc, site), a.pos.x, a.pos.z);
-    killNotable(lc, 'in battle near ' + site, day);
+    killNotable(lc, {key:'battle', args:{site}}, day);
     if(lose.hi >= 0 && win.hi >= 0) addGrudge(lose.hi, win.hi);
   }
   const wc = notable(win.commander);
-  if(wc && !wc.epithet && ratio > 1.5 && chance(R, 0.5)){
-    wc.epithet = 'the ' + pick(R, ['Ironhand','Unbowed','Swift','Grim','Lionheart','Farsighted','Bold']);
+  if(wc && !wc.epithetKey && ratio > 1.5 && chance(R, 0.5)){
+    wc.epithetKey = pick(R, ['ironhand','unbowed','swift','grim','lionheart','farsighted','bold']);
     chron('war', T.epithet(wc), a.pos.x, a.pos.z);
   }
   if(lose.strength < 80) disbandArmy(lose);
@@ -4580,7 +4641,7 @@ function tickPolitics(day){
     n.age += 1/360;
     let q = n.age < 16 ? 0.012 : n.age < 50 ? 0.007 : 0.007 + (n.age-50)*0.0022;
     if(n.traits.indexOf('sickly') >= 0) q *= 1.7;
-    if(chance(R, q/360)) killNotable(n, pick(R, ['of a fever','of the flux','quietly, in sleep','of a fall from horseback','of a winter chill']), day);
+    if(chance(R, q/360)) killNotable(n, {key:'natural', variant: pick(R,[0,1,2,3,4])}, day);
   }
   if(day % 5 === 0){
     const living = W.notables.filter(x => x.alive).length;
@@ -4597,7 +4658,7 @@ function tickPolitics(day){
         const kid = makeNotable({house, age: 0, parent: father.id, rng: R});
         const headKid = house === -1 || (house >= 0 && W.houses[house] && W.houses[house].head === father.id);
         if(headKid) chron('crown', T.born(kid, father), null, null);
-        if(chance(R, 0.02)) killNotable(n, 'in childbed', day);
+        if(chance(R, 0.02)) killNotable(n, {key:'childbed'}, day);
       }
     }
   }
@@ -4735,7 +4796,7 @@ function tickWeather(day){
   }
   if(wt.state === 'storm' && chance(R, 0.02*W.rates.disaster*fateMult(day))){
     const s = pick(R, W.settlements);
-    if(s && s.buildings.length > 12) igniteFire(s, 'a lightning-strike', day);
+    if(s && s.buildings.length > 12) igniteFire(s, 'lightning', day);
   }
   if(W.floodF > 0){
     W.floodF = Math.max(0, W.floodF - 0.05);
@@ -4843,7 +4904,7 @@ function infect(s, day, how){
   if(s.sus !== undefined && s.sus < 0.45) return;   // the town remembers this sickness
   s.inf = 0.03;
   s.plagueFlag = true;
-  chron('fate', {key:'plagueStart', args:{sName: s.name, how: how || 'It came in with the caravans'}}, s.x, s.z, 7);
+  chron('fate', {key:'plagueStart', args:{sName: s.name, how: how || 'caravans'}}, s.x, s.z, 7);
 }
 function tickPlague(day){
   const R = W.rng.hist;
@@ -4871,7 +4932,7 @@ function tickPlague(day){
     }
   });
   if(chance(R, 0.00035*W.rates.disaster*W.rates.plagueV*fateMult(day))){
-    infect(pick(R, W.settlements), day, 'It began with the rats in the grain');
+    infect(pick(R, W.settlements), day, 'rats');
   }
 }
 
@@ -4940,9 +5001,9 @@ function tickBandits(day){
         chron('fate', {key:'ambush', args:{good: a.good, srcName: a.src.name}}, p.x, p.z, 5);
         if(camp.strength > 150 && !W.banditKing){
           const bk = makeNotable({house:-2, age: rr(R,26,44), role: 'Bandit King', rng: R});
-          bk.epithet = 'of the Greenwood';
+          bk.epithetKey = 'greenwood';
           W.banditKing = bk.id;
-          chron('fate', {key:'banditKing', args:{given: bk.given, epithet: bk.epithet}}, camp.x, camp.z, 6);
+          chron('fate', {key:'banditKing', args:{given: bk.given, epithetKey: bk.epithetKey}}, camp.x, camp.z, 6);
         }
       }
     }
@@ -4975,7 +5036,7 @@ function tickBandits(day){
       if(chance(R, winP)){
         removeCamp(camp);
         chron('fate', {key:'banditsCrushed'}, camp.x, camp.z, 5);
-        if(W.banditKing){ const bk = notable(W.banditKing); if(bk && chance(R,0.5)){ killNotable(bk, 'at a rope’s end', day); W.banditKing = null; } }
+        if(W.banditKing){ const bk = notable(W.banditKing); if(bk && chance(R,0.5)){ killNotable(bk, {key:'rope'}, day); W.banditKing = null; } }
         disbandArmy(a, W.settlements[0]);
       } else {
         camp.strength += 30;
@@ -5003,7 +5064,7 @@ function earthquake(day, x, z){
       s.ruins.push({x: b.x, z: b.z, ry: b.ry, day});
     }
     if(n > 0) W.rebuildQueue.add(s);
-    if(chance(R, 0.3)) igniteFire(s, 'the earthquake', day);
+    if(chance(R, 0.3)) igniteFire(s, 'earthquake', day);
     s.unrest = Math.min(100, s.unrest + 10);
   });
   CAM.shakeMag = 6; CAM.shakeUntil = performance.now() + 2600;
@@ -5093,12 +5154,12 @@ function advanceDragon(day){
       if(chance(R, bold ? 0.45 : 0.28)){
         D.dead = true;
         W.treasury += D.hoard;
-        if(!mon.epithet) mon.epithet = 'the Dragonslayer';
+        if(!mon.epithetKey) mon.epithetKey = 'dragonslayer';
         W.pol.legitimacy = clamp(W.pol.legitimacy + 20, 0, 100);
         chron('myth', {key:'dragonSlain', args:{monarch: monarchTitle(mon), hoard: Math.round(D.hoard)}}, W.peak.x, W.peak.z, 10);
       } else {
         chron('myth', {key:'dragonKillsMonarch', args:{monarch: monarchTitle(mon), name: D.name}}, W.peak.x, W.peak.z, 10);
-        killNotable(mon, 'in dragonfire on the mountain', day);
+        killNotable(mon, {key:'dragonfire'}, day);
       }
     } else {
       const trib = Math.min(Math.max(0, W.treasury)*0.25, 8000);
@@ -6104,10 +6165,10 @@ function showInspector(html){
 function inspRow(k, v){ return '<div class="irow"><span class="k">'+k+'</span><span>'+v+'</span></div>'; }
 function inspectSettlement(s){
   let goods = '<div class="goods">';
-  GOODS.forEach(g => { goods += '<div class="irow"><span class="k">'+G_NAME[g]+'</span><span>'+fmt(Math.round(s.stores[g]))+'</span></div>'; });
+  GOODS.forEach(g => { goods += '<div class="irow"><span class="k">'+LBL.good(g)+'</span><span>'+fmt(Math.round(s.stores[g]))+'</span></div>'; });
   goods += '</div>';
   showInspector(
-    '<div class="ih"><span class="nm">'+s.name+'</span><span class="kd">'+s.kind+'</span><span class="x">✕</span></div><hr>'+
+    '<div class="ih"><span class="nm">'+s.name+'</span><span class="kd">'+LBL.kind(s.kind)+'</span><span class="x">✕</span></div><hr>'+
     inspRow('Souls', fmt(Math.round(s.pop))) +
     inspRow('Prosperity', Math.round(s.prosperity*100)+'%') +
     inspRow('Unrest', Math.round(s.unrest)) +
@@ -6118,7 +6179,7 @@ function inspectSettlement(s){
 }
 function inspectBuilding(b, s){
   const grand = b.t===ARCH.KEEP || b.t===ARCH.TEMPLE || b.t===ARCH.TOWER;
-  const nm = (grand ? '' : TIER_ADJ[b.tier]) + ARCH_NAMES[b.t];
+  const nm = (grand ? '' : LBL.tierAdj(b.tier)) + LBL.arch(b.t);
   let rows = inspRow('In', s.name);
   if(b.t===ARCH.GRANARY) rows += inspRow('Holds', fmt(Math.round(s.stores.grain))+' grain (town stores)');
   else if(b.t===ARCH.WAREHOUSE) rows += inspRow('Holds', 'trade goods of '+s.name);
@@ -6131,8 +6192,8 @@ function inspectAgent(a){
   W.inspAgent = a;
   const eta = Math.max(0, (a.departDay + a.route.dist/a.speed) - W.clock.day);
   showInspector(
-    '<div class="ih"><span class="nm">'+(a.kind==='cog'?'Cog':'Mule train')+'</span><span class="kd">'+(a.kind==='cog'?'coastal trader':'road trader')+'</span><span class="x">✕</span></div><hr>'+
-    inspRow('Cargo', Math.round(a.qty)+' '+G_NAME[a.good]) +
+    '<div class="ih"><span class="nm">'+LBL.agentKind(a.kind)+'</span><span class="kd">'+LBL.agentKindDesc(a.kind)+'</span><span class="x">✕</span></div><hr>'+
+    inspRow('Cargo', Math.round(a.qty)+' '+LBL.good(a.good)) +
     inspRow('Route', a.src.name+' → '+a.dst.name) +
     inspRow('Worth', '~'+fmt(Math.round(a.qty*priceOf(a.dst,a.good)))+' marks') +
     inspRow('Arrives', eta < 0.5 ? 'soon' : 'in '+Math.ceil(eta)+' days') +
@@ -6187,8 +6248,7 @@ function doPick(cx, cy){
   }
   for(const lm of (W.landmarks||[])){
     if(dist2d(hit.x, hit.z, lm.x, lm.z) < (lm.kind === 'monastery' ? 34 : 16)){
-      const kd = {shrine:'wayside piety', windmill:'industry', monastery:'cloistered', hermitage:'solitude', starstone:'fallen from heaven'}[lm.kind];
-      showInspector('<div class="ih"><span class="nm">'+lm.name+'</span><span class="kd">'+kd+'</span><span class="x">✕</span></div><hr>'+
+      showInspector('<div class="ih"><span class="nm">'+lm.name+'</span><span class="kd">'+LBL.landmarkKind(lm.kind)+'</span><span class="x">✕</span></div><hr>'+
         inspRow('Raised in the year', Math.floor(lm.day/360)+1) +
         inspRow('Nearest town', nearestSettlement(lm.x, lm.z).s.name));
       return;
@@ -6196,7 +6256,7 @@ function doPick(cx, cy){
   }
   if(W.dragon && W.dragon.mesh && W.dragon.mesh.visible && dist2d(hit.x, hit.z, W.dragon.mesh.position.x, W.dragon.mesh.position.z) < 260){
     showInspector('<div class="ih"><span class="nm">'+W.dragon.name+'</span><span class="kd">dragon</span><span class="x">✕</span></div><hr>'+
-      inspRow('Mood', W.dragon.state === 'raiding' ? 'incendiary' : 'proprietary') +
+      inspRow('Mood', LBL.dragonMood(W.dragon.state)) +
       inspRow('Hoard', fmt(Math.round(W.dragon.hoard))+' marks'));
     return;
   }
@@ -6514,7 +6574,7 @@ function directorFrame(nowMs, dt){
       CAM.follow = a;
       DIR.shot = {pri: 0, idle: true};
       if(CAM.tT > tFromAlt(220)) CAM.tT = tFromAlt(220);
-      showBeatCard(lastDateStr, 'On the road with a train of ' + G_NAME[a.good] + ', ' + a.src.name + ' to ' + a.dst.name + '.');
+      showBeatCard(lastDateStr, 'On the road with a train of ' + LBL.good(a.good) + ', ' + a.src.name + ' to ' + a.dst.name + '.');
     } else {
       CAM.follow = null;
       const s = W.settlements[(Math.random()*W.settlements.length)|0];
@@ -6567,11 +6627,11 @@ function runAct(name){
 function execActAt(name, p){
   const day = W.dayTicked;
   const near = nearestSettlement(p.x, p.z).s;
-  if(name === 'plague' && near) infect(near, day, 'It came, men whisper, by no natural road');
+  if(name === 'plague' && near) infect(near, day, 'unnatural');
   else if(name === 'fire' && near && near.buildings.length){
     let bb = null, bd = 1e9;
     near.buildings.forEach(b => { const d = dist2d(p.x,p.z,b.x,b.z); if(d < bd){ bd = d; bb = b; } });
-    igniteFire(near, 'no honest cause that any could name', day, bb);
+    igniteFire(near, 'unnatural', day, bb);
   }
   else if(name === 'quake') earthquake(day, p.x, p.z);
   else if(name === 'bandits') spawnBanditCamp(day, p);
@@ -6644,9 +6704,9 @@ function inspectNotable(n){
   showInspector(
     '<div class="ih">'+(sig?'<img src="'+sig+'" style="width:22px;height:22px;border-radius:2px">':'')+
     '<span class="nm">'+(n.role==='monarch' ? monarchTitle(n) : nName(n))+'</span>'+
-    '<span class="kd">'+(n.alive?'':'† ')+(n.role || (h===-1?'of the blood royal':h>=0?'of House '+W.houses[h].name:'of the court'))+'</span><span class="x">✕</span></div><hr>'+
+    '<span class="kd">'+(n.alive?'':'† ')+(LBL.role(n.role) || (h===-1?'of the blood royal':h>=0?'of House '+W.houses[h].name:'of the court'))+'</span><span class="x">✕</span></div><hr>'+
     inspRow('Age', Math.floor(n.age)) +
-    inspRow('Nature', n.traits.join(', ')) +
+    inspRow('Nature', n.traits.map(LBL.trait).join(', ')) +
     (par ? inspRow('Child of', nLink(par)) : '') +
     (sp ? inspRow('Wed to', nLink(sp)) : '') +
     (kids.length ? inspRow('Issue', kids.map(nLink).join(', ')) : '') +
