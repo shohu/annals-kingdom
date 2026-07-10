@@ -3528,8 +3528,8 @@ function tryGrowBuildings(s, n){
 /* ---------- politics: the crown, the houses, and their wars ---------- */
 Object.assign(T, {
   reign(n){ return {key:'reign', args:{monarch: monarchTitle(n)}}; },
-  crownDied(n, cause){ return {key:'crownDied', args:{monarch: monarchTitle(n), cause: LBL.cause(cause), age: Math.floor(n.age)}}; },
-  died(n, cause){ return {key:'died', args:{name: nName(n), role: (ROLE_EN[n.role] || n.role) || null, cause: LBL.cause(cause), age: Math.floor(n.age)}}; },
+  crownDied(n, cause){ return {key:'crownDied', args:{monarch: monarchTitle(n), cause: cause, age: Math.floor(n.age)}}; },
+  died(n, cause){ return {key:'died', args:{name: nName(n), role: n.role || null, cause: cause, age: Math.floor(n.age)}}; },
   born(kid, father){ return {key:'born', args:{kidGiven: kid.given, fatherName: nName(father)}}; },
   wed(a, b){ return {key:'wed', args:{aName: nName(a), bName: nName(b)}}; },
   regency(heir, regent){ return {key:'regency', args:{heirGiven: heir.given, regentName: nName(regent)}}; },
@@ -3557,14 +3557,16 @@ Object.assign(T, {
    lm.kind, ...) are untouched — these tables and LBL only govern what gets shown.
    role/trait/kind/good/arch/tierAdj/agentKind/agentKindDesc/landmarkKind/dragonMood
    below are LANG-aware, for general UI (inspector, houses panel, HUD). epithet/
-   fireCause/plagueHow/cause are now also LANG-aware (PR4): epithet/fireCause/plagueHow
-   are resolved at render time inside the EN{}/JA{} chron-template renderer, so a live
-   language toggle re-resolves them correctly. cause is the one exception — it gets
-   baked into chron args eagerly by T.died/T.crownDied (see the CAUSE_EN/CAUSE_JA note
-   there), so a death's cause clause is fixed in whichever language was active when the
-   notable died, not the language active when it's later read; this mirrors the existing,
-   permanent decision that monarchTitle()/houseName()/nName() stay English-only in chron
-   args (see the realmTitle/monarchTitleUI comment near LANG toggle handling).
+   fireCause/plagueHow are also LANG-aware (PR4), resolved at render time inside the
+   EN{}/JA{} chron-template renderer, so a live language toggle re-resolves them
+   correctly. cause (T.died/T.crownDied), spark (T.warDeclared), and role (T.died) are
+   likewise resolved at render time (PR4.1): the nested {key,args}/slug is saved as-is
+   into chron args, and EN{}/JA{} resolve it themselves via causeEN/causeJA, sparkEN/
+   sparkJA, and ROLE_EN/ROLE_JA respectively — never via the LANG-aware LBL, which would
+   leak the wrong language into whichever of EN{}/JA{} isn't the current LANG. This
+   mirrors the existing, permanent decision that monarchTitle()/houseName()/nName() stay
+   English-only in chron args (see the realmTitle/monarchTitleUI comment near LANG
+   toggle handling).
    NOTE: LBL.good() is LANG-aware for UI (inspector/settlement goods) but the EN{}
    chron templates that mention goods (firstRoute/firstSea/richCaravan/ambush) must
    read G_NAME[key] directly instead — using LBL.good() there would leak Japanese good
@@ -3632,7 +3634,9 @@ const PLAGUE_HOW_JA = {
   unnatural: '人々曰く、自然ならざる道より来たれりと'
 };
 // killNotable's death cause: a small nested {key, variant, args} message, same shape
-// as a chron entry, rendered eagerly into T.died/T.crownDied's args (see LBL.cause).
+// as a chron entry. Saved as-is into T.died/T.crownDied's args and resolved at render
+// time by causeEN/causeJA below (not via LBL, which is LANG-aware and would leak the
+// wrong language into whichever of EN{}/JA{} isn't the current LANG).
 const CAUSE_EN = {
   battle(a){ return 'in battle near ' + a.site; },
   natural(a, v){ return ['of a fever','of the flux','quietly, in sleep','of a fall from horseback','of a winter chill'][v]; },
@@ -3650,6 +3654,41 @@ const CAUSE_JA = {
   rope(){ return '絞首台にて'; },
   dragonfire(){ return '山にて竜の炎に焼かれて'; }
 };
+// startWar's spark: same {key, args} shape as cause, saved as-is into T.warDeclared's
+// args, resolved at render time by sparkEN/sparkJA below. Args that carry a settlement
+// or house name reuse whatever name the caller already had in scope (not re-resolved
+// here — house/settlement names are plain data, not LANG-aware labels).
+const WAR_SPARK_EN = {
+  emptyThrone(){ return 'an empty throne seized by council'; },
+  oathWithheld(){ return 'an oath withheld at the crowning'; },
+  famine(){ return 'famine gnaws at fealty'; },
+  taxes(){ return 'the crown’s taxes bite too deep'; },
+  oldGrudge(a){ return 'an old grudge over the ' + a.seat + ' marches'; },
+  slight(a){ return 'a slight House ' + a.house + ' has kept warm for years'; },
+  huntingRights(){ return 'a quarrel begun, as ever, over hunting rights'; },
+  crownJustice(a){ return 'the crown’s justice ruled against House ' + a.house + ', and the ruling was not taken quietly'; },
+  murder(){ return 'the murder of the monarch'; },
+  contested(){ return 'a contested succession'; }
+};
+const WAR_SPARK_JA = {
+  emptyThrone(){ return '評議会に奪われし空位の玉座'; },
+  oathWithheld(){ return '戴冠にて拒まれし誓い'; },
+  famine(){ return '飢饉、忠誠を蝕めばなり'; },
+  taxes(){ return '王庫の税、あまりに深く食い込めばなり'; },
+  oldGrudge(a){ return a.seat + 'の辺境をめぐる積年の遺恨'; },
+  slight(a){ return a.house + '家が長年温め来たりし侮辱'; },
+  huntingRights(){ return '例の如く、狩場をめぐる諍いより起これり'; },
+  crownJustice(a){ return '王庫の裁き、' + a.house + '家に不利と下され、その裁定、大人しくは受け入れられざりき'; },
+  murder(){ return '君主の弑逆'; },
+  contested(){ return '継承をめぐる争い'; }
+};
+// cause/spark render-time resolvers: unlike LBL's entries, these are pinned to a
+// specific language (not LANG-aware) so EN{}/JA{} can each resolve their own nested
+// {key,args} argument without leaking the other language's text into their output.
+function causeEN(c){ if(!c) return ''; const fn = CAUSE_EN[c.key]; return fn ? fn(c.args||{}, c.variant) : ''; }
+function causeJA(c){ if(!c) return ''; const fn = CAUSE_JA[c.key]; return fn ? fn(c.args||{}, c.variant) : ''; }
+function sparkEN(s){ if(!s) return ''; const fn = WAR_SPARK_EN[s.key]; return fn ? fn(s.args||{}) : ''; }
+function sparkJA(s){ if(!s) return ''; const fn = WAR_SPARK_JA[s.key]; return fn ? fn(s.args||{}) : ''; }
 const LBL = {
   good(g){ return LANG === 'ja' ? (GOOD_JA[g] || g) : (G_NAME[g] || g); },
   arch(t2){ return LANG === 'ja' ? (ARCH_NAMES_JA[t2] || ARCH_NAMES[t2]) : ARCH_NAMES[t2]; },
@@ -3663,8 +3702,7 @@ const LBL = {
   dragonMood(state){ return LANG === 'ja' ? (DRAGON_MOOD_JA[state] || '独占欲が強い') : (DRAGON_MOOD_EN[state] || 'proprietary'); },
   epithet(k){ if(!k) return k; return LANG === 'ja' ? (EPITHET_JA[k] || k) : (EPITHET_EN[k] || k); },
   fireCause(k){ return LANG === 'ja' ? (FIRE_CAUSE_JA[k] || k) : (FIRE_CAUSE_EN[k] || k); },
-  plagueHow(k){ return LANG === 'ja' ? (PLAGUE_HOW_JA[k] || k) : (PLAGUE_HOW_EN[k] || k); },
-  cause(c){ if(!c) return ''; const map = LANG === 'ja' ? CAUSE_JA : CAUSE_EN; const fn = map[c.key]; return fn ? fn(c.args||{}, c.variant) : ''; }
+  plagueHow(k){ return LANG === 'ja' ? (PLAGUE_HOW_JA[k] || k) : (PLAGUE_HOW_EN[k] || k); }
 };
 
 /* ---------- EN chronicle renderer: key/variant/args -> display string ---------- */
@@ -3730,14 +3768,14 @@ const EN = {
   },
 
   reign(a){ return 'Here begin the years of ' + a.monarch + '.'; },
-  crownDied(a){ return a.monarch + ' died ' + a.cause + ', aged ' + a.age + '. The realm holds its breath.'; },
-  died(a){ return a.name + (a.role ? ', ' + a.role + ',' : '') + ' died ' + a.cause + ', aged ' + a.age + '.'; },
+  crownDied(a){ return a.monarch + ' died ' + causeEN(a.cause) + ', aged ' + a.age + '. The realm holds its breath.'; },
+  died(a){ return a.name + (a.role ? ', ' + (ROLE_EN[a.role] || a.role) + ',' : '') + ' died ' + causeEN(a.cause) + ', aged ' + a.age + '.'; },
   born(a){ return 'A child, ' + a.kidGiven + ', was born to ' + a.fatherName + '; the bells were rung.'; },
   wed(a){ return a.aName + ' was wed to ' + a.bName + '; there was feasting, and the wine ran short.'; },
   regency(a){ return 'The heir, ' + a.heirGiven + ', is not yet of age. ' + a.regentName + ' rules as regent, and the great houses watch.'; },
   crisis(){ return 'The crown lies unclaimed — no heir of the blood survives. The great houses eye the empty throne.'; },
   councilCrown(a){ return 'Finding no better road, the council of houses has offered the crown to ' + a.name + '.'; },
-  warDeclared(a){ return a.houses.join(' and ') + ' ' + (a.houses.length > 1 ? 'have' : 'has') + ' raised banners against the crown — ' + a.spark + '. It is war.'; },
+  warDeclared(a){ return a.houses.join(' and ') + ' ' + (a.houses.length > 1 ? 'have' : 'has') + ' raised banners against the crown — ' + sparkEN(a.spark) + '. It is war.'; },
   battle(a, v){
     return v === 0
       ? 'Battle was joined near ' + a.site + ': the banners of ' + a.win + ' broke ' + a.lose + ', and some ' + a.cas + ' men were left on the field.'
@@ -3892,7 +3930,7 @@ const JA = {
   richCaravan(a, v){
     const good = LBL.good(a.good);
     if(v === 0) return a.aName+'より'+good+'を積みし豪商の隊商、'+a.bName+'に至る。王庫、'+fmt(a.due)+'金マルクの税を取れり。';
-    if(v === 1) return a.bName+'の街道に騾馬の鈴鳴る。'+a.aName+'より'+good+'来たりて、関守ら笑みを浮かぶ。';
+    if(v === 1) return a.bName+'の街道に騾馬の鈴鳴る。'+a.aName+'より'+good+'来たりて、関守ら笑みを浮かべたり。';
     if(v === 2) return a.aName+'の馬方ら、'+good+'を'+a.bName+'に運び、日暮れまでに儲けの大方を飲み尽くせり。';
     return good+'を重く積みし'+a.aName+'よりの隊商、夕暮れ、軋みつつ'+a.bName+'に入る。';
   },
@@ -3930,14 +3968,14 @@ const JA = {
   },
 
   reign(a){ return 'ここに'+a.monarch+'の治世、始まる。'; },
-  crownDied(a){ return a.monarch+'、'+a.age+'歳にして'+a.cause+'崩ず。国、息を呑む。'; },
-  died(a){ return a.name+(a.role ? '、'+a.role+'、' : '')+a.age+'歳にして'+a.cause+'死す。'; },
+  crownDied(a){ return a.monarch+'、'+a.age+'歳にして'+causeJA(a.cause)+'崩ず。国、息を呑む。'; },
+  died(a){ return a.name+(a.role ? '、'+(ROLE_JA[a.role] || a.role)+'、' : '')+a.age+'歳にして'+causeJA(a.cause)+'死す。'; },
   born(a){ return a.fatherName+'に子、'+a.kidGiven+'生まれたり。鐘、打ち鳴らさる。'; },
   wed(a){ return a.aName+'と'+a.bName+'、婚を結ぶ。宴あり、酒は尽きるまで振る舞われたり。'; },
   regency(a){ return '世継ぎ'+a.heirGiven+'、未だ幼し。'+a.regentName+'、摂政として治む。諸侯、これを注視す。'; },
   crisis(){ return '王座、主なし——血を継ぐ者、一人も生き残らず。諸侯、空位の座を狙う。'; },
   councilCrown(a){ return '他に道なしとして、諸侯会議、'+a.name+'に王冠を捧げたり。'; },
-  warDeclared(a){ return a.houses.join('と')+'、王家に対し旗を掲げたり——'+a.spark+'。ここに戦、起こる。'; },
+  warDeclared(a){ return a.houses.join('と')+'、王家に対し旗を掲げたり——'+sparkJA(a.spark)+'。ここに戦、起こる。'; },
   battle(a, v){
     return v === 0
       ? a.site+'近く、戦端開く。'+a.win+'の旗、'+a.lose+'を破り、およそ'+a.cas+'人が戦野に遺されたり。'
@@ -4044,7 +4082,7 @@ const JA = {
 
   shrineRaised(a){ return a.near+'近く、道の分かれ目に旅の聖人を祀る祠、建てらる。荷馬車ら、銭を置きて運を持ち去る。'; },
   windmillRaised(a){ return a.sName+'、丘に風車を建てたり。子供らはそれが巨人か否かで言い争う。'; },
-  abbeyFounded(a){ return a.nm+'、静かな田舎に興る。修道士ら、酒を醸し、蜂を飼い、道を整う。'; },
+  abbeyFounded(a){ return a.nm+'、静かな田舎に興る。修道士ら、酒を醸し、蜂を飼い、道を整えたり。'; },
   hermitSettles(a){ return a.near+'近くの古き森に隠者、住みつけり。旅人を祝福し、他の万事には声高に呪詛す。'; },
   whiteHart(a){ return '夜明け、'+a.sName+'近くの森にて白鹿、見られたり。息を止めしごとく消え去る。人々これを祝福と見なす。'; },
   fallenStar(a){ return a.near+'近くの野に、燃えつつ星、落ちたり。鍛冶屋はその鉄に金を払い、祭司はその沈黙に金を払う。'; },
@@ -4136,7 +4174,7 @@ function succession(day, cause){
     crownNotable(nk, day);
     W.pol.legitimacy = 38;
     W.houses.forEach((h,i) => { if(i !== bi && !h.exiled) h.loyalty = clamp(h.loyalty - 12, 0, 100); });
-    maybeWar(day, 'an empty throne seized by council', 48);
+    maybeWar(day, {key:'emptyThrone'}, 48);
   }
 }
 function crownNotable(n, day){
@@ -4155,7 +4193,7 @@ function crownNotable(n, day){
   const mightFloor2 = Math.min(260, Math.max(60, W.realmPop*0.03));
   W.houses.forEach((h, hi2) => {
     if(!W.pol.war && !h.exiled && h.loyalty < 46 && mightOf(hi2) > mightFloor2 && chance(W.rng.hist, 0.35*W.rates.aggression))
-      maybeWar(day, 'an oath withheld at the crowning', 46);
+      maybeWar(day, {key:'oathWithheld'}, 46);
   });
   chron('reign', T.reign(n), W.settlements[0].x, W.settlements[0].z);
   updateMonarchChip();
@@ -5011,8 +5049,8 @@ function tickPolitics(day){
   }
   if(!W.pol.war && day % 15 === 7){
     const avgH = W.settlements.reduce((a2,s) => a2 + s.hunger, 0)/W.settlements.length;
-    if(avgH > 0.3 && chance(R, 0.3*W.rates.aggression)) maybeWar(day, 'famine gnaws at fealty');
-    else if(W.rates.tax >= 0.24 && chance(R, 0.25*W.rates.aggression)) maybeWar(day, 'the crown’s taxes bite too deep');
+    if(avgH > 0.3 && chance(R, 0.3*W.rates.aggression)) maybeWar(day, {key:'famine'});
+    else if(W.rates.tax >= 0.24 && chance(R, 0.25*W.rates.aggression)) maybeWar(day, {key:'taxes'});
   }
   // grudges accumulate in peacetime — small insults, remembered loudly
   if(!W.pol.war && day % 120 === 63){
@@ -5032,10 +5070,10 @@ function tickPolitics(day){
       if(h.exiled || h.loyalty >= 58 || mightOf(hi2) < mightFloor) continue;
       if(chance(R, (0.05 + (58 - h.loyalty)*0.0035) * W.rates.aggression)){
         maybeWar(day, pick(R, [
-          'an old grudge over the '+h.seat.name+' marches',
-          'a slight House '+h.name+' has kept warm for years',
-          'a quarrel begun, as ever, over hunting rights',
-          'the crown’s justice ruled against House '+h.name+', and the ruling was not taken quietly'
+          {key:'oldGrudge', args:{seat: h.seat.name}},
+          {key:'slight', args:{house: h.name}},
+          {key:'huntingRights'},
+          {key:'crownJustice', args:{house: h.name}}
         ]), 58);
         break;
       }
@@ -5051,12 +5089,12 @@ function actAssassinate(){
   W.houses.forEach(h => { if(!h.exiled) h.loyalty = clamp(h.loyalty - 6, 0, 100); });
   mon.alive = false;
   succession(W.dayTicked, 'by a blade in the dark');
-  maybeWar(W.dayTicked, 'the murder of the monarch', 44);
+  maybeWar(W.dayTicked, {key:'murder'}, 44);
 }
 function actContest(){
   chron('crown', {key:'succContested'}, null, null);
   W.houses.forEach(h => { if(!h.exiled) h.loyalty = clamp(h.loyalty - 12, 0, 100); });
-  maybeWar(W.dayTicked, 'a contested succession', 48);
+  maybeWar(W.dayTicked, {key:'contested'}, 48);
   housesDirty();
 }
 
