@@ -22,6 +22,16 @@ file for any seed where the two runs disagree, so a bad capture can't
 silently poison the baseline. `check` exits non-zero (with a diff) on any
 mismatch.
 
+`dump_seed()` calls `agent-browser reload` after `open`: navigating only the
+`#s=` hash is a same-document navigation and does *not* re-execute the page's
+script, so a stale in-memory build can silently keep answering across seeds
+unless a real reload is forced.
+
+Rendering: `W.chron` entries only carry `{key, variant, args}`, not baked
+text (see the i18n refactor). `window.ANNALS.chronText(e)` exposes the
+closure-scoped English renderer for exactly this kind of external check —
+use it instead of reading `e.text`, which no longer exists.
+
 ## What's captured
 
 For each of the three fixed seeds (`gold-alpha`, `gold-beta`, `gold-gamma`):

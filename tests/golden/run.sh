@@ -37,7 +37,12 @@ preflight() {
 # the chronicle slice for [DAY_MIN, DAY_MAX] as "day|cls|text" lines.
 dump_seed() {
   local seed="$1"
+  # `open` to a URL that only differs by hash does not force a real page
+  # reload (it's a same-document navigation), so the old JS execution
+  # context — and any stale in-memory code — can survive across seeds.
+  # `reload` guarantees a fresh script evaluation for every dump.
   agent-browser open "${BASE_URL}/#s=${seed}" >/dev/null
+  agent-browser reload >/dev/null
   agent-browser wait --fn "window.ANNALS && window.ANNALS.ready === true" >/dev/null
   local result
   result="$(cat <<JS | agent-browser eval --stdin --json | jq -r '.data.result'
@@ -49,7 +54,7 @@ dump_seed() {
   var rows = W.chron.filter(function(e){
     return e.day >= ${DAY_MIN} && e.day <= ${DAY_MAX} && exclude.indexOf(e.cls) === -1;
   }).sort(function(a,b){ return a.day - b.day; })
-    .map(function(e){ return e.day + '|' + e.cls + '|' + e.text; });
+    .map(function(e){ return e.day + '|' + e.cls + '|' + ANNALS.chronText(e); });
   return rows.join('\n');
 })();
 JS
