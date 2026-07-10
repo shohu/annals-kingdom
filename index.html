@@ -3969,7 +3969,7 @@ const JA = {
 
   reign(a){ return 'ここに'+a.monarch+'の治世、始まる。'; },
   crownDied(a){ return a.monarch+'、'+a.age+'歳にして'+causeJA(a.cause)+'崩ず。国、息を呑む。'; },
-  died(a){ return a.name+(a.role ? '、'+(ROLE_JA[a.role] || a.role)+'、' : '')+a.age+'歳にして'+causeJA(a.cause)+'死す。'; },
+  died(a){ return a.name+(a.role ? '、'+(ROLE_JA[a.role] || a.role)+'、' : '、')+a.age+'歳にして'+causeJA(a.cause)+'死す。'; },
   born(a){ return a.fatherName+'に子、'+a.kidGiven+'生まれたり。鐘、打ち鳴らさる。'; },
   wed(a){ return a.aName+'と'+a.bName+'、婚を結ぶ。宴あり、酒は尽きるまで振る舞われたり。'; },
   regency(a){ return '世継ぎ'+a.heirGiven+'、未だ幼し。'+a.regentName+'、摂政として治む。諸侯、これを注視す。'; },
@@ -4143,7 +4143,7 @@ function succession(day, cause){
   const old = notable(W.pol.monarch);
   const heirs = old ? livingChildren(old) : [];
   const adult = heirs.find(k => k.age >= 16);
-  W.pol.legitimacy = clamp(W.pol.legitimacy - (cause && cause.indexOf('blade') >= 0 ? 14 : 4), 5, 100);
+  W.pol.legitimacy = clamp(W.pol.legitimacy - (cause && typeof cause === 'string' && cause.indexOf('blade') >= 0 ? 14 : 4), 5, 100);
   if(adult){ crownNotable(adult, day); return; }
   if(heirs.length){
     const spn = old && old.spouse ? notable(old.spouse) : null;

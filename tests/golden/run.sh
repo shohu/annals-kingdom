@@ -18,7 +18,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
 BASE_URL="${ANNALS_BASE_URL:-http://localhost:8544}"
-SEEDS="gold-alpha gold-beta gold-gamma"
+SEEDS="gold-alpha gold-beta gold-gamma gold-delta-92"
 SIM_DAYS=600
 DAY_MIN=80
 DAY_MAX=580

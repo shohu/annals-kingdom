@@ -1,0 +1,95 @@
+87|realm|Merchants now ply the road between Selwickmarch and Dunwickbrook, laden with cloth.
+91|realm|Merchants now ply the road between Selwickmarch and Lothinwyck, laden with cloth.
+92|realm|Merchants now ply the road between Dunwickbrook and Lothinwyck, laden with cloth.
+94|realm|Ravorcliffe grows; the smell of fresh-cut timber hangs over its yards.
+98|realm|Merchants now ply the road between Lothinwyck and Lothelmoor, laden with cloth.
+99|realm|Merchants now ply the road between Selwickmarch and Lothelmoor, laden with cloth.
+105|realm|Merchants now ply the road between Selwickmarch and Aelortor, laden with cloth.
+115|realm|Merchants now ply the road between Selwickmarch and Myrtor, laden with cloth.
+117|realm|A rich caravan of wine came to Lothelmoor from Selwickmarch; the crown took its due of 40 marks.
+119|realm|New roofs rise along the lanes of Lothelmoor; masons and thatchers are busy.
+120|realm|Merchants now ply the road between Myrtor and Lothelmoor, laden with cloth.
+129|realm|Merchants now ply the road between Tarinwell and Aelortor, laden with grain.
+132|realm|Merchants now ply the road between Dunwickbrook and Lothelmoor, laden with cloth.
+133|realm|Selwickmarch has raised a windmill on the hill; children argue over whether it is a giant.
+135|realm|Selwickmarch prospers; its market hums from matins to dusk.
+149|realm|Dunwickbrook prospers; its market hums from matins to dusk.
+150|realm|Midsummer: bonfires on the green of Selwickmarch, ale on the crown, and three betrothals sworn by morning.
+151|realm|Lothinwyck prospers; its market hums from matins to dusk.
+154|realm|A rich caravan of wine came to Aelortor from Selwickmarch; the crown took its due of 40 marks.
+160|realm|Merchants now ply the road between Dunwickbrook and Aelortor, laden with grain.
+163|realm|Lothelmoor prospers; its market hums from matins to dusk.
+165|realm|Merchants now ply the road between Lothinwyck and Aelortor, laden with grain.
+180|realm|Aelortor prospers; its market hums from matins to dusk.
+180|realm|Myrtor prospers; its market hums from matins to dusk.
+185|realm|Merchants now ply the road between Lothelmoor and Caelerholt, laden with grain.
+189|realm|The drovers of Lothelmoor brought grain to Caelerholt and drank most of the profit by nightfall.
+191|realm|Merchants now ply the road between Myrtor and Caelerholt, laden with grain.
+192|realm|Merchants now ply the road between Selwickmarch and Caelerholt, laden with grain.
+194|realm|Merchants now ply the road between Lothinwyck and Caelerholt, laden with grain.
+195|realm|The harvest failed in the fields; men look to the granaries and pray for an open winter.
+196|realm|Merchants now ply the road between Dunwickbrook and Caelerholt, laden with grain.
+196|realm|Merchants now ply the road between Ravorcliffe and Aelortor, laden with grain.
+203|fate|Fire in Dunwickbrook — a lightning-strike — and the wind deciding whose roofs go with it.
+208|fate|The fire in Dunwickbrook has burnt out; 1 roofs are ash. Rebuilding waits on better days.
+211|realm|Merchants now ply the road between Tarinwell and Ravorcliffe, laden with timber.
+220|realm|The drovers of Tarinwell brought grain to Aelortor and drank most of the profit by nightfall.
+241|realm|Merchants now ply the road between Lothinwyck and Tarinwell, laden with wine.
+249|realm|New roofs rise along the lanes of Lothelmoor; masons and thatchers are busy.
+250|crown|A child, Helewise, was born to Aldric; the bells were rung.
+250|crown|Queen Livia died in childbed, aged 36. The realm holds its breath.
+250|crown|The heir, Oriana, is not yet of age. Aldric rules as regent, and the great houses watch.
+252|realm|Mule bells on the Aelortor road: grain out of Tarinwell, and the tollmen smiling.
+261|realm|Tarinwell prospers; its market hums from matins to dusk.
+265|realm|Caelerholt prospers; its market hums from matins to dusk.
+269|realm|Merchants now ply the road between Myrtor and Lothinwyck, laden with timber.
+278|realm|Ravorcliffe prospers; its market hums from matins to dusk.
+278|realm|Heavy-laden with wine, a train from Selwickmarch creaked into Aelortor at dusk.
+288|flavor|A hermit has taken to the old woods near Caelerholt; he blesses travellers, and curses loudly at everything else.
+300|realm|The clerks reckon the road between Selwickmarch and Lothelmoor the busiest this year: 77 laden trains passed.
+309|realm|The drovers of Selwickmarch brought wine to Lothelmoor and drank most of the profit by nightfall.
+311|fate|Fire in Tarinwell — a lightning-strike — and the wind deciding whose roofs go with it.
+325|fate|The fire in Tarinwell has burnt out; 3 roofs are ash. Rebuilding waits on better days.
+325|crown|The crown’s coffers passed 5,030 gold marks; the clerks bought new ink.
+335|realm|Tarinwell grows; the smell of fresh-cut timber hangs over its yards.
+337|realm|The drovers of Selwickmarch brought grain to Aelortor and drank most of the profit by nightfall.
+338|realm|Merchants now ply the road between Selwickmarch and Tarinwell, laden with wine.
+360|year|Here begins the Year 2.
+363|realm|The drovers of Dunwickbrook brought grain to Caelerholt and drank most of the profit by nightfall.
+365|crown|A child, Amice, was born to Bertram Beargard; the bells were rung.
+365|realm|Merchants now ply the road between Aelortor and Caelerholt, laden with grain.
+367|realm|Merchants now ply the road between Tarinwell and Caelerholt, laden with grain.
+369|realm|Merchants now ply the road between Ravorcliffe and Caelerholt, laden with grain.
+370|realm|Merchants now ply the road between Myrtor and Aelortor, laden with grain.
+371|realm|Merchants now ply the road between Lothelmoor and Aelortor, laden with grain.
+377|realm|Merchants now ply the road between Ravorcliffe and Selwickmarch, laden with timber.
+384|realm|Merchants now ply the road between Dunwickbrook and Tarinwell, laden with grain.
+386|realm|Merchants now ply the road between Lothelmoor and Tarinwell, laden with grain.
+389|realm|The drovers of Selwickmarch brought grain to Lothinwyck and drank most of the profit by nightfall.
+415|realm|The drovers of Tarinwell brought grain to Aelortor and drank most of the profit by nightfall.
+423|crown|A grant of mill-rights that House Ravengard calls ancient was ruled void by the crown’s clerks.
+429|crown|The crown’s coffers passed 10,119 gold marks; the clerks bought new ink.
+437|realm|Merchants now ply the road between Myrtor and Dunwickbrook, laden with wine.
+442|realm|A rich caravan of grain came to Aelortor from Selwickmarch; the crown took its due of 40 marks.
+444|realm|Merchants now ply the road between Myrtor and Tarinwell, laden with wine.
+460|crown|A child, Cateline, was born to Bertram Beargard; the bells were rung.
+468|realm|Merchants now ply the road between Lothelmoor and Ravorcliffe, laden with grain.
+469|realm|Heavy-laden with wine, a train from Selwickmarch creaked into Aelortor at dusk.
+476|realm|Merchants now ply the road between Myrtor and Ravorcliffe, laden with grain.
+485|crown|A child, Sigmund, was born to Bertram Ravengard; the bells were rung.
+493|realm|Caelerholt has raised a windmill on the hill; children argue over whether it is a giant.
+504|realm|The drovers of Selwickmarch brought grain to Tarinwell and drank most of the profit by nightfall.
+510|realm|Midsummer: bonfires on the green of Selwickmarch, ale on the crown, and three betrothals sworn by morning.
+529|fate|Hunger stalks the lanes of Caelerholt; bread is dear and tempers short.
+534|fate|A caravan of grain from Lothelmoor brought relief to hungry Caelerholt.
+539|fate|Families took the road from Caelerholt to Selwickmarch, seeking fuller boards.
+542|realm|Heavy-laden with grain, a train from Selwickmarch creaked into Aelortor at dusk.
+552|fate|The want in Caelerholt has eased; there is bread again at honest prices.
+555|realm|The harvest was fair — no more, no less — and the reeves marked their tallies.
+561|war|House Oxgard and House Beargard and House Ravengard have raised banners against the crown — the crown’s justice ruled against House Oxgard, and the ruling was not taken quietly. It is war.
+567|war|At Aelortor the host of House Ravengard was thrown back by the Crown; the crows were well fed.
+567|war|The banners of House Beargard sit before Selwickmarch; the gates are barred and the wells are counted.
+571|war|At Myrtor the host of House Oxgard was thrown back by the Crown; the crows were well fed.
+574|war|Battle was joined near Selwickmarch: the banners of the Crown broke House Beargard, and some 48 men were left on the field.
+574|war|The rising is broken. House Oxgard is stripped of seat and name, its sigil struck from the rolls.
+577|realm|The drovers of Selwickmarch brought cloth to Lothelmoor and drank most of the profit by nightfall.
