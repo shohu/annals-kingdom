@@ -1828,10 +1828,12 @@ function monarchTitle(n){
 // build the Japanese equivalent independently, from small structured refs (monarchK/
 // nameK/a house index) saved alongside the EN string, resolved fresh at render time —
 // so a live language toggle always shows correct kana, never re-parsed English text.
+const REGNAL_KANJI = ['','','二','三','四','五','六','七','八','九','十'];
 function monarchJA(mk){
   if(!mk) return '';
   const kana = GIVEN_KANA[mk.given] || mk.given;
-  return kana + (mk.sex==='m' ? '王' : '女王') + (mk.cnt > 1 ? '（'+mk.cnt+'代目）' : '');
+  const ord = mk.cnt > 1 ? (REGNAL_KANJI[mk.cnt] || mk.cnt) + '世' : '';
+  return kana + ord + (mk.sex==='m' ? '王' : '女王');
 }
 function houseJA(hi){
   if(hi === -1) return '王家';
@@ -1843,7 +1845,7 @@ function nameJA(ref){
   if(!ref) return '';
   const h = ref.house;
   const kana = GIVEN_KANA[ref.given] || ref.given;
-  const suffix = h === -1 ? '' : (h >= 0 && W.houses[h] ? W.houses[h].kana+'家' : '');
+  const suffix = h >= 0 && W.houses[h] ? '・' + W.houses[h].kana : '';
   return kana + suffix + (ref.epithetKey ? LBL.epithet(ref.epithetKey) : '');
 }
 const HOUSE_BEASTS = ['Wolf','Stag','Raven','Boar','Heron','Falcon','Bear','Ox'];
@@ -2967,6 +2969,13 @@ function buildLabels(){
     if(mid) addLabelRaw(mid.x, mid.z, 'geo', LANG === 'ja' ? (W.riverKana||W.riverName) : W.riverName, 8, null);
   }
   if(W.peak) addLabelRaw(W.peak.x, W.peak.z, 'geo', LANG === 'ja' ? (W.peak.kana||W.peak.name) : W.peak.name, 40, null);
+  // abbeys are founded mid-history (after the initial buildLabels() call) and get their own
+  // addLabelRaw at founding time for immediate display; re-add them here too so a later
+  // buildLabels() (lang toggle) doesn't silently drop the label when it clears #labels.
+  (W.landmarks||[]).forEach(lm => {
+    if(lm.kind !== 'monastery') return;
+    addLabelRaw(lm.x, lm.z, 'geo', LANG === 'ja' ? (lm.nameJa||lm.name) : lm.name, 20, null);
+  });
 }
 const _lv = new THREE.Vector3(), _lv2 = new THREE.Vector3(), _fwd = new THREE.Vector3();
 let labelsOn = true;
@@ -6693,7 +6702,7 @@ function realmTitle(){ return LANG === 'ja' ? (W.realmKana||W.realmName)+'の年
 function monarchTitleUI(n){
   if(LANG !== 'ja') return monarchTitle(n);
   const cnt = W.nameCounts[n.given] || 1;
-  return (n.sex==='m' ? '国王' : '女王') + (n.kanaGiven||n.given) + (cnt > 1 ? '（'+cnt+'代目）' : '');
+  return (n.sex==='m' ? '国王' : '女王') + (n.kanaGiven||n.given) + (cnt > 1 ? (REGNAL_KANJI[cnt]||cnt)+'世' : '');
 }
 // nName()'s live-UI, LANG-aware sibling (see nameJA, ~line 1808, for the chronicle
 // equivalent that reads from a saved structured ref instead of a live notable object).
@@ -7449,7 +7458,7 @@ function updateMonarchChip(){
   if(!n){ el.innerHTML = ''; return; }
   const cnt = W.nameCounts[n.given] || 1;
   const monLabel = LANG === 'ja'
-    ? (n.sex==='m'?'国王':'女王') + (n.kanaGiven||n.given) + (cnt>1 ? '（'+cnt+'代目）' : '')
+    ? (n.sex==='m'?'国王':'女王') + (n.kanaGiven||n.given) + (cnt>1 ? (REGNAL_KANJI[cnt]||cnt)+'世' : '')
     : (n.sex==='m'?'King ':'Queen ') + n.given + (cnt>1 ? ' '+(ROMAN[cnt]||cnt) : '');
   el.innerHTML = '<img src="'+W.crownSigil.url+'" style="width:15px;height:15px;vertical-align:-3px;border-radius:2px"> <b>'+
     monLabel + '</b>' +
