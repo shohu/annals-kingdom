@@ -6665,6 +6665,11 @@ function initUI(){
   document.getElementById('btnStats').addEventListener('click', ()=>{ statsOn = !statsOn; document.getElementById('stats').style.display = statsOn?'block':'none'; });
   document.getElementById('btnLang').addEventListener('click', ()=> setLang(LANG === 'ja' ? 'en' : 'ja'));
   window.addEventListener('hashchange', ()=>{
+    // a hash-only navigation is same-document (no reload), so boot-time detectLang()
+    // never re-runs — pick up a lang= change here or a shared &lang=ja link opened in
+    // an already-loaded tab silently stays English
+    const lm = location.hash.match(/lang=([^&]+)/);
+    if(lm){ const v = decodeURIComponent(lm[1]); if(v !== LANG) setLang(v); }
     const m = location.hash.match(/s=([^&]+)/);
     const s = m ? decodeURIComponent(m[1]) : null;
     if(s && W && s !== W.seed){ document.getElementById('seedIn').value = s; forgeWorld(s); }
